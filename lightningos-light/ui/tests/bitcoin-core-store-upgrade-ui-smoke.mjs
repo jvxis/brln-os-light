@@ -14,15 +14,16 @@ try {
     const page = await context.newPage()
     const calls = [], errors = []
     let running = true, upgraded = false, failure = false, confirm = false, dialogs = 0
+    let blocker = ''
     page.setDefaultTimeout(7000)
     page.on('pageerror', e => { errors.push(e.message); console.error(e.stack) })
-    page.on('dialog', async dialog => { dialogs++; assert.equal(dialog.message(), tr.appStore.bitcoinStopConfirm); await (confirm ? dialog.accept() : dialog.dismiss()) })
+    page.on('dialog', async dialog => { dialogs++; assert.equal(dialog.message(), blocker ? tr.appStore.bitcoinStopWithoutUpdateConfirm : tr.appStore.bitcoinStopConfirm); await (confirm ? dialog.accept() : dialog.dismiss()) })
     await page.addInitScript(lang => localStorage.setItem('los-lang', lang), language)
     await page.route('**/api/**', async route => {
       const request = route.request(), path = new URL(request.url()).pathname
       if (path === '/api/auth/state') return route.fulfill({ json: { enabled: true, authenticated: true, csrf_token: 'fixture-csrf' } })
       if (path === '/api/apps') return route.fulfill({ json: [
-        { id: 'bitcoincore', name: 'Bitcoin Core', installed: true, status: running ? 'running' : 'stopped', installed_version: upgraded ? '31.3' : '31.2', available_version: '31.3', update_available: !upgraded },
+        { id: 'bitcoincore', name: 'Bitcoin Core', installed: true, status: running ? 'running' : 'stopped', installed_version: upgraded ? '31.3' : '31.2', available_version: '31.3', update_available: !upgraded, legacy_migration_required: Boolean(blocker), bitcoin_migration_blocker: blocker || undefined },
         { id: 'robosats', name: 'RoboSats', installed: true, status: 'running' }
       ] })
       if (path === '/api/apps/operations') return route.fulfill({ json: {} })
@@ -62,9 +63,19 @@ try {
     const other = page.locator('.section-card').filter({ has: page.getByRole('heading', { name: 'RoboSats', exact: true }) })
     await other.getByRole('button', { name: tr.common.stop, exact: true }).click()
     assert.equal(dialogs, 2, 'other apps retain their existing Stop flow')
+    blocker = 'bitcoin_legacy_ports'
+    await page.reload()
+    await core.getByText(tr.appStore.bitcoinMigrationBlockers.bitcoin_legacy_ports, { exact: true }).waitFor()
+    assert.equal(await core.getByText(tr.appStore.bitcoinUpdateInstructions.replace('{{version}}', '31.3'), { exact: true }).count(), 0)
+    assert.equal(await core.getByRole('button', { name: tr.appStore.bitcoinLegacyMigrationAction, exact: true }).count(), 0)
+    assert.equal(await core.getByRole('button', { name: tr.common.stop, exact: true }).count(), 0)
+    const priorCalls = calls.length
+    confirm = false
+    await core.getByRole('button', { name: tr.appStore.bitcoinStopWithoutUpdate, exact: true }).click()
+    assert.equal(calls.length, priorCalls, 'cancelled intentional shutdown must not stop Bitcoin Core')
     await page.screenshot({ path: `${output}/${language}.png`, fullPage: true })
     assert.deepEqual(errors, [])
     await context.close()
-    console.log(`PASS ${language}: versions/instructions, no automatic update, confirmation/cancel, Stop/Start, failed startup/retry, CSRF and unrelated app Stop`)
+    console.log(`PASS ${language}: standard Stop/Start and retry; blocked legacy migration leaves Bitcoin running on cancel; CSRF and unrelated app Stop`)
   }
 } finally { await browser.close() }

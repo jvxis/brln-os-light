@@ -126,8 +126,8 @@ func (manager *ComposeAppManager) prepareLegacyBitcoinMigration(ctx context.Cont
 		}
 		return nil, nil
 	}
-	if !isLegacyBitcoinCoreImage(runtimeState.ImageRef) {
-		return nil, errors.New("Bitcoin Core runtime image is not eligible for automatic migration")
+	if err := manager.validateLegacyBitcoinReference(ctx, runtimeState); err != nil {
+		return nil, err
 	}
 	root := manager.PrivilegedAppsRoot
 	if root == "" {
@@ -135,16 +135,9 @@ func (manager *ComposeAppManager) prepareLegacyBitcoinMigration(ctx context.Cont
 	}
 	expectedDataDir, err := readStorageMetadata(filepath.Join(root, appmanifest.BitcoinCoreID, bitcoinCoreStorageDataDirFile))
 	if err != nil || filepath.Clean(runtimeState.DataDir) != filepath.Clean(expectedDataDir) {
-		return nil, errors.New("Bitcoin Core legacy storage does not match the enrolled volume")
+		return nil, bitcoinMigrationBlocked("bitcoin_legacy_storage", "Bitcoin Core legacy storage does not match the enrolled volume")
 	}
-	if runtimeState.Network != appmanifest.BitcoinCoreNetwork {
-		return nil, errors.New("Bitcoin Core legacy network is not eligible for automatic migration")
-	}
-	networkState, err := manager.inspectLegacyBitcoinNetwork(ctx, runtimeState)
-	if err != nil {
-		return nil, err
-	}
-	portLines, err := validatedLegacyBitcoinPortLines(runtimeState.Ports)
+	networkState, portLines, err := manager.checkLegacyBitcoinTopology(ctx, runtimeState)
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +185,74 @@ func (manager *ComposeAppManager) prepareLegacyBitcoinMigration(ctx context.Cont
 		return nil, err
 	}
 	return migration, nil
+}
+
+// The exact upstream 31.2 manifest verified against the bitcoin/bitcoin registry
+// for #449. Do not broaden this to arbitrary digests or pull an old image here.
+const bitcoinCoreOfficialLegacy312 = "bitcoin/bitcoin@sha256:e1311441eb589e69588060cc7cc0868bc999ab1f359160d7c31fd6d16862a92d"
+
+func bitcoinMigrationBlocked(code, message string) *bitcoinLegacyMigrationError {
+	return &bitcoinLegacyMigrationError{Code: code, Message: message}
+}
+
+func (manager *ComposeAppManager) validateLegacyBitcoinReference(ctx context.Context, state bitcoinCoreRuntime) error {
+	if !isLegacyBitcoinCoreImage(state.ImageRef) {
+		return bitcoinMigrationBlocked("bitcoin_legacy_image", "Bitcoin Core runtime image is not eligible for automatic migration")
+	}
+	if state.ImageRef == bitcoinCoreOfficialLegacy312 {
+		id, err := manager.Runner.Run(ctx, dockerPath, "image", "inspect", "--format", "{{.Id}}", state.ImageRef)
+		if err != nil || inspectedDockerImageID(id) != state.ImageID {
+			return bitcoinMigrationBlocked("bitcoin_legacy_image", "Bitcoin Core legacy image does not match the verified official digest")
+		}
+	}
+	return nil
+}
+
+func (manager *ComposeAppManager) checkLegacyBitcoinTopology(ctx context.Context, state bitcoinCoreRuntime) (legacyBitcoinNetworkState, []string, error) {
+	// Check ports first so a LAN dependency is not hidden by a network error.
+	for _, servicePort := range []string{"8332/tcp", "28332/tcp", "28333/tcp"} {
+		for _, binding := range state.Ports[servicePort] {
+			if strings.TrimSpace(binding.HostIP) != "127.0.0.1" {
+				return legacyBitcoinNetworkState{}, nil, bitcoinMigrationBlocked("bitcoin_legacy_ports", "Bitcoin Core RPC/ZMQ bindings are not restricted to the Store's loopback topology")
+			}
+		}
+	}
+	lines, err := validatedLegacyBitcoinPortLines(state.Ports)
+	if err != nil {
+		return legacyBitcoinNetworkState{}, nil, bitcoinMigrationBlocked("bitcoin_legacy_ports", err.Error())
+	}
+	if state.Network != appmanifest.BitcoinCoreNetwork {
+		return legacyBitcoinNetworkState{}, nil, bitcoinMigrationBlocked("bitcoin_legacy_network", "Bitcoin Core legacy network is not eligible for automatic migration")
+	}
+	network, err := manager.inspectLegacyBitcoinNetwork(ctx, state)
+	if err != nil {
+		var blocked *bitcoinLegacyMigrationError
+		if errors.As(err, &blocked) {
+			return legacyBitcoinNetworkState{}, nil, blocked
+		}
+		return legacyBitcoinNetworkState{}, nil, bitcoinMigrationBlocked("bitcoin_legacy_network", err.Error())
+	}
+	return network, lines, nil
+}
+
+func (manager *ComposeAppManager) bitcoinMigrationBlocker(ctx context.Context, state bitcoinCoreRuntime) string {
+	if err := manager.validateLegacyBitcoinReference(ctx, state); err != nil {
+		return "bitcoin_legacy_image"
+	}
+	root := manager.PrivilegedAppsRoot
+	if root == "" {
+		root = defaultPrivilegedAppsRoot
+	}
+	enrolled, err := readStorageMetadata(filepath.Join(root, appmanifest.BitcoinCoreID, bitcoinCoreStorageDataDirFile))
+	if (err != nil && !errors.Is(err, os.ErrNotExist)) || (err == nil && filepath.Clean(state.DataDir) != filepath.Clean(enrolled)) {
+		return "bitcoin_legacy_storage"
+	}
+	_, _, err = manager.checkLegacyBitcoinTopology(ctx, state)
+	var blocked *bitcoinLegacyMigrationError
+	if errors.As(err, &blocked) {
+		return blocked.Code
+	}
+	return ""
 }
 
 func (manager *ComposeAppManager) captureLegacyBitcoinRollbackImage(ctx context.Context, containerID string) error {
@@ -494,7 +555,7 @@ func (manager *ComposeAppManager) inspectBitcoinCoreCatalogRuntime(ctx context.C
 
 func isLegacyBitcoinCoreImage(image string) bool {
 	switch image {
-	case "bitcoin/bitcoin:latest", bitcoinCoreLegacyRollbackImage:
+	case "bitcoin/bitcoin:latest", bitcoinCoreLegacyRollbackImage, bitcoinCoreOfficialLegacy312:
 		return true
 	default:
 		return false

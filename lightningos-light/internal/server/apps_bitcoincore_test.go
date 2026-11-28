@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"lightningos-light/internal/appmanifest"
+	"lightningos-light/internal/privileged"
 	"lightningos-light/internal/system"
 )
 
@@ -28,6 +29,22 @@ func TestBitcoinCoreLegacyMigrationRequiresExplicitConfirmation(t *testing.T) {
 	}
 	if err := requireBitcoinCoreLegacyMigrationConfirmation(context.Background(), true); err != nil {
 		t.Fatalf("confirmed migration rejected: %v", err)
+	}
+}
+
+type bitcoinMigrationBlockedClient struct{ cpuMinerPrivilegedClient }
+
+func (*bitcoinMigrationBlockedClient) InspectAppDetails(context.Context, string) (privileged.AppInspection, error) {
+	return privileged.AppInspection{Status: "running", LegacyMigrationRequired: true, BitcoinMigrationBlocker: "bitcoin_legacy_ports"}, nil
+}
+
+func TestBitcoinCoreLegacyBlockerCannotBeBypassedByConfirmation(t *testing.T) {
+	client := &bitcoinMigrationBlockedClient{cpuMinerPrivilegedClient{mode: "enforce"}}
+	system.ConfigurePrivilegedClient(client)
+	t.Cleanup(func() { system.ConfigurePrivilegedClient(nil) })
+	err := requireBitcoinCoreLegacyMigrationConfirmation(context.Background(), true)
+	if err == nil || !strings.Contains(err.Error(), "bitcoin_legacy_ports") {
+		t.Fatalf("confirmed migration must still be blocked, got %v", err)
 	}
 }
 

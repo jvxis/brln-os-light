@@ -553,7 +553,10 @@ export default function AppStore() {
     payload?: InstallPayload,
     options?: { skipSecurityConfirmation?: boolean, storageSelected?: boolean, uninstallConfirmed?: boolean }
   ) => {
-    if (id === 'bitcoincore' && action === 'stop' && !window.confirm(t('appStore.bitcoinStopConfirm'))) return
+    if (id === 'bitcoincore' && action === 'stop') {
+      const blocked = apps.find((candidate) => candidate.id === id)?.bitcoin_migration_blocker
+      if (!window.confirm(t(blocked ? 'appStore.bitcoinStopWithoutUpdateConfirm' : 'appStore.bitcoinStopConfirm'))) return
+    }
     if (action === 'uninstall' && !options?.uninstallConfirmed) {
       const app = apps.find((candidate) => candidate.id === id)
       if (app) setPendingUninstall(app)
@@ -1146,7 +1149,7 @@ export default function AppStore() {
                       {t('appStore.updateAvailable')}
                     </span>
                   )}
-                  {app.installed && app.id === 'bitcoincore' && (
+                  {app.installed && app.id === 'bitcoincore' && !app.legacy_migration_required && !app.bitcoin_migration_blocker && (
                     <p className="mt-2 text-xs leading-relaxed text-fog/70">{t('appStore.bitcoinUpdateInstructions', { version: app.available_version || t('appStore.unknownVersion') })}</p>
                   )}
                   {app.installed && app.installed_version && !app.update_available && (
@@ -1173,7 +1176,12 @@ export default function AppStore() {
                 </div>
               )}
 
-              {app.legacy_migration_required && (
+              {app.bitcoin_migration_blocker ? (
+                <div role="status" className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100/85">
+                  <p className="font-semibold">{t('appStore.bitcoinMigrationBlockedTitle')}</p>
+                  <p className="mt-1 text-xs leading-relaxed">{t('appStore.bitcoinMigrationBlockers.' + app.bitcoin_migration_blocker, { defaultValue: t('appStore.bitcoinMigrationBlockers.unknown') })}</p>
+                </div>
+              ) : app.legacy_migration_required && (
                 <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100/85">
                   <p className="font-semibold">{t('appStore.bitcoinLegacyMigrationTitle')}</p>
                   <p className="mt-1 text-xs leading-relaxed">{t('appStore.bitcoinLegacyMigrationCard')}</p>
@@ -1325,9 +1333,14 @@ export default function AppStore() {
                     {isBusy ? t('appStore.installing') : t('appStore.install')}
                   </button>
                 )}
-                {app.legacy_migration_required && (
+                {app.legacy_migration_required && !app.bitcoin_migration_blocker && (
                   <button className="btn-primary" disabled={isBusy} onClick={() => setBitcoinLegacyMigrationOpen(true)}>
                     {t('appStore.bitcoinLegacyMigrationAction')}
+                  </button>
+                )}
+                {app.bitcoin_migration_blocker && app.status === 'running' && (
+                  <button className="btn-secondary" disabled={isBusy} onClick={() => handleAction(app.id, 'stop')}>
+                    {t('appStore.bitcoinStopWithoutUpdate')}
                   </button>
                 )}
                 {app.id === 'los-mesh' && app.installed && app.status !== 'running' && <a className="btn-primary" href="#los-mesh">{t('common.open')}</a>}

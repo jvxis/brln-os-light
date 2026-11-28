@@ -65,7 +65,7 @@ func (a bitcoinCoreApp) Info(ctx context.Context) (appInfo, error) {
 	def := a.Definition()
 	info := newAppInfo(def)
 	paths := bitcoinCoreAppPaths()
-	handled, status, _, legacyMigrationRequired, err := system.InspectAppWithBroker(ctx, appmanifest.BitcoinCoreID)
+	handled, state, err := system.InspectAppDetailsWithBroker(ctx, appmanifest.BitcoinCoreID)
 	if !handled {
 		return info, errors.New("Bitcoin Core status requires privileged broker enforce mode")
 	}
@@ -77,12 +77,13 @@ func (a bitcoinCoreApp) Info(ctx context.Context) (appInfo, error) {
 		info.Status = "unknown"
 		return info, err
 	}
-	if !fileExists(paths.ComposePath) && !legacyMigrationRequired {
+	if !fileExists(paths.ComposePath) && !state.LegacyMigrationRequired {
 		return info, nil
 	}
 	info.Installed = true
-	info.Status = status
-	info.LegacyMigrationRequired = legacyMigrationRequired
+	info.Status = state.Status
+	info.LegacyMigrationRequired = state.LegacyMigrationRequired
+	info.BitcoinMigrationBlocker = state.BitcoinMigrationBlocker
 	return info, nil
 }
 
@@ -342,7 +343,7 @@ func (s *Server) startBitcoinCoreWithOptions(ctx context.Context, opts bitcoinCo
 }
 
 func requireBitcoinCoreLegacyMigrationConfirmation(ctx context.Context, confirmed bool) error {
-	handled, _, _, migrationRequired, err := system.InspectAppWithBroker(ctx, appmanifest.BitcoinCoreID)
+	handled, state, err := system.InspectAppDetailsWithBroker(ctx, appmanifest.BitcoinCoreID)
 	if !handled {
 		return errors.New("Bitcoin Core migration inspection requires privileged broker enforce mode")
 	}
@@ -352,7 +353,10 @@ func requireBitcoinCoreLegacyMigrationConfirmation(ctx context.Context, confirme
 		}
 		return fmt.Errorf("Bitcoin Core migration preflight failed: %w", err)
 	}
-	if migrationRequired && !confirmed {
+	if state.BitcoinMigrationBlocker != "" {
+		return fmt.Errorf("Bitcoin Core migration blocked before changing the app: %s", state.BitcoinMigrationBlocker)
+	}
+	if state.LegacyMigrationRequired && !confirmed {
 		return errBitcoinCoreLegacyMigrationConfirmationRequired
 	}
 	return nil

@@ -193,6 +193,7 @@ const getActiveBitcoinHeaderEvent = (date: Date) => {
 }
 
 type TopbarProps = {
+  christmasWeek: boolean
   onMenuToggle?: () => void
   menuOpen?: boolean
   theme: ThemeMode
@@ -206,6 +207,7 @@ type TopbarProps = {
 }
 
 export default function Topbar({
+  christmasWeek,
   onMenuToggle,
   menuOpen,
   theme,
@@ -317,7 +319,15 @@ export default function Topbar({
       )}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <p className="text-sm uppercase tracking-[0.3em] text-fog/50">{t('topbar.statusOverview')}</p>
+          <p className="flex items-center justify-between gap-x-2 text-sm uppercase tracking-[0.3em] text-fog/50">
+            {t('topbar.statusOverview')}
+            {christmasWeek && (
+              <span className="christmas-ornaments" aria-hidden="true">
+                <span>🎁</span>
+                <span className="christmas-lights" />
+              </span>
+            )}
+          </p>
           <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-3xl lg:text-4xl font-semibold">
             <span>{t('topbar.controlCenter')}</span>
             {activeBitcoinHeaderEvent && (

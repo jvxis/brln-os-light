@@ -2879,6 +2879,29 @@ func orderGuaranteedRebalanceTargets(channels []RebalanceChannel, lastGuaranteed
 
 const guaranteedStructuralCooldownReason = "guaranteed_structural_cooldown"
 
+const guaranteedTargetNotEligibleReason = "guaranteed_target_not_eligible"
+
+// filterGuaranteedRunnableTargets drops guaranteed targets the job itself
+// would refuse. The pool is built from EligibleAsManualTarget, which compares
+// the fee budget with the peer cost; the job re-checks an automatic target
+// with rebalanceTargetEligibleForJob, which wants our fee strictly above the
+// peer's. A channel that passes the first and fails the second took the slot
+// on every scan and its job ended at once as "target not eligible". Asking
+// the job's own question here leaves the slot to the next target. Returns the
+// targets still eligible and how many were dropped.
+func filterGuaranteedRunnableTargets(targets []RebalanceChannel, cfg RebalanceConfig) ([]RebalanceChannel, int) {
+	kept := make([]RebalanceChannel, 0, len(targets))
+	skipped := 0
+	for _, target := range targets {
+		if !rebalanceTargetEligibleForJob(target, cfg, target.TargetAmountSat, false) {
+			skipped++
+			continue
+		}
+		kept = append(kept, target)
+	}
+	return kept, skipped
+}
+
 // filterGuaranteedRebalanceTargets drops guaranteed targets that are inside
 // the same structural cooldown the sovereign scheduler applies: a job that
 // ended as "all sources failed" after exhausting the source pool means no
@@ -2911,6 +2934,16 @@ func filterGuaranteedRebalanceTargets(targets []RebalanceChannel, cooldowns map[
 func (s *RebalanceService) queueGuaranteedRebalanceSlot(ctx context.Context, cfg RebalanceConfig, channels []RebalanceChannel, settings map[uint64]channelSetting, lastAutoByTarget map[uint64]time.Time, lastGuaranteedByTarget map[uint64]time.Time, scanAt time.Time) guaranteedRebalanceSlotResult {
 	result := guaranteedRebalanceSlotResult{}
 	targets := orderGuaranteedRebalanceTargets(channels, lastGuaranteedByTarget)
+	if len(targets) == 0 {
+		return result
+	}
+	targets, notRunnable := filterGuaranteedRunnableTargets(targets, cfg)
+	if notRunnable > 0 {
+		result.SkipReason = guaranteedTargetNotEligibleReason
+		if s.logger != nil {
+			s.logger.Printf("rebalance guaranteed slot: %d target(s) skipped, the job would refuse them as not eligible", notRunnable)
+		}
+	}
 	if len(targets) == 0 {
 		return result
 	}
@@ -12981,6 +13014,7 @@ func buildScanDetail(reasons map[string]int, remaining int64, candidates int, qu
 	ordered := []reasonEntry{
 		{key: "guaranteed_slot_queued", label: "guaranteed slot queued"},
 		{key: guaranteedStructuralCooldownReason, label: "guaranteed target in structural cooldown"},
+		{key: guaranteedTargetNotEligibleReason, label: "guaranteed target not eligible"},
 		{key: "channel_busy", label: "channel busy"},
 		{key: "target_already_balanced", label: "target already balanced"},
 		{key: "recently_attempted", label: "recently attempted"},

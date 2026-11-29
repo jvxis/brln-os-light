@@ -5405,6 +5405,7 @@
       "scanReasonStartError": "erro ao iniciar",
       "scanReasonGuaranteedSlotQueued": "vaga garantida enfileirada",
       "scanReasonGuaranteedStructuralCooldown": "vaga garantida pausada: sem rota nas últimas tentativas (cooldown estrutural)",
+      "scanReasonGuaranteedTargetNotEligible": "vaga garantida pulada: a fee do canal não está acima da fee do peer, ou o canal está dentro da banda morta",
       "lastManualRestartQueued": "Manual restart watch enfileirou: {{count}}",
       "manualRestartReasons": "Motivos do manual restart watch: {{value}}.",
       "budgetPaused": {

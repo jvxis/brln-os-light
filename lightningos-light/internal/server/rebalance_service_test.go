@@ -5578,6 +5578,31 @@ func TestNewChannelAutoEnabledDefaultFollowsTheInitiator(t *testing.T) {
 	}
 }
 
+func TestFilterGuaranteedRunnableTargetsMatchesJobEligibility(t *testing.T) {
+	cfg := RebalanceConfig{DeadbandPct: 1}
+	targets := []RebalanceChannel{
+		// Our fee equals the peer's: the pool accepts it, the job refuses it.
+		{ChannelID: 1, Active: true, LocalPct: 3, TargetOutboundPct: 10, TargetAmountSat: 350_000, OutgoingFeePpm: 1, PeerFeeRatePpm: 1},
+		// Our fee above the peer's and a deficit beyond the deadband: runs.
+		{ChannelID: 2, Active: true, LocalPct: 2, TargetOutboundPct: 50, TargetAmountSat: 2_000_000, OutgoingFeePpm: 2_400, PeerFeeRatePpm: 0},
+		// Deficit inside the deadband.
+		{ChannelID: 3, Active: true, LocalPct: 9.5, TargetOutboundPct: 10, TargetAmountSat: 25_000, OutgoingFeePpm: 500, PeerFeeRatePpm: 10},
+		// Inactive channel.
+		{ChannelID: 4, Active: false, LocalPct: 2, TargetOutboundPct: 50, TargetAmountSat: 2_000_000, OutgoingFeePpm: 500, PeerFeeRatePpm: 10},
+	}
+	kept, skipped := filterGuaranteedRunnableTargets(targets, cfg)
+	if skipped != 3 || len(kept) != 1 || kept[0].ChannelID != 2 {
+		t.Fatalf("expected only channel 2 kept and 3 skipped, got kept=%+v skipped=%d", kept, skipped)
+	}
+	for _, target := range targets {
+		runs := rebalanceTargetEligibleForJob(target, cfg, target.TargetAmountSat, false)
+		inKept := len(kept) == 1 && kept[0].ChannelID == target.ChannelID
+		if runs != inKept {
+			t.Fatalf("channel %d: job eligibility %v but filter kept %v", target.ChannelID, runs, inKept)
+		}
+	}
+}
+
 func TestFilterGuaranteedRebalanceTargetsStructuralCooldown(t *testing.T) {
 	now := time.Date(2026, 11, 8, 9, 0, 0, 0, time.UTC)
 	cfg := RebalanceConfig{SovereignStructuralCooldownRepeatHours: 6}

@@ -107,6 +107,13 @@ func (manager *ComposeAppManager) prepareLegacyBitcoinMigration(ctx context.Cont
 	if err != nil || !found {
 		return nil, err
 	}
+	// Even the current catalog tag may be running in a manually recreated
+	// container. A normal compose up/restart can replace its port bindings.
+	if runtimeState.ImageRef == appmanifest.BitcoinCoreImage || isPreviousManagedBitcoinCoreImage(runtimeState.ImageRef) {
+		if err := checkBitcoinStoreRPCBindings(runtimeState); err != nil {
+			return nil, err
+		}
+	}
 	if runtimeState.ImageRef == appmanifest.BitcoinCoreImage {
 		return nil, nil
 	}
@@ -208,14 +215,21 @@ func (manager *ComposeAppManager) validateLegacyBitcoinReference(ctx context.Con
 	return nil
 }
 
-func (manager *ComposeAppManager) checkLegacyBitcoinTopology(ctx context.Context, state bitcoinCoreRuntime) (legacyBitcoinNetworkState, []string, error) {
-	// Check ports first so a LAN dependency is not hidden by a network error.
+func checkBitcoinStoreRPCBindings(state bitcoinCoreRuntime) error {
 	for _, servicePort := range []string{"8332/tcp", "28332/tcp", "28333/tcp"} {
 		for _, binding := range state.Ports[servicePort] {
-			if strings.TrimSpace(binding.HostIP) != "127.0.0.1" {
-				return legacyBitcoinNetworkState{}, nil, bitcoinMigrationBlocked("bitcoin_legacy_ports", "Bitcoin Core RPC/ZMQ bindings are not restricted to the Store's loopback topology")
+			if strings.TrimSpace(binding.HostIP) != "127.0.0.1" || binding.HostPort+"/tcp" != servicePort {
+				return bitcoinMigrationBlocked("bitcoin_legacy_ports", "Bitcoin Core RPC/ZMQ bindings do not match the Store's loopback ports")
 			}
 		}
+	}
+	return nil
+}
+
+func (manager *ComposeAppManager) checkLegacyBitcoinTopology(ctx context.Context, state bitcoinCoreRuntime) (legacyBitcoinNetworkState, []string, error) {
+	// Check ports first so a LAN dependency is not hidden by a network error.
+	if err := checkBitcoinStoreRPCBindings(state); err != nil {
+		return legacyBitcoinNetworkState{}, nil, err
 	}
 	lines, err := validatedLegacyBitcoinPortLines(state.Ports)
 	if err != nil {

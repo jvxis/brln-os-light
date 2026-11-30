@@ -1344,7 +1344,7 @@ export default function AppStore() {
                   </button>
                 )}
                 {app.id === 'los-mesh' && app.installed && app.status !== 'running' && <a className="btn-primary" href="#los-mesh">{t('common.open')}</a>}
-                {app.installed && app.status === 'running' && !app.legacy_migration_required && (
+                {app.installed && app.status === 'running' && !app.legacy_migration_required && !app.bitcoin_migration_blocker && (
                   <>
                     {internalRoute && (
                       <a className="btn-primary" href={`#${internalRoute}`}>
@@ -1394,7 +1394,7 @@ export default function AppStore() {
                     </button>
                   </>
                 )}
-                {app.installed && app.status !== 'running' && !app.legacy_migration_required && (
+                {app.installed && app.status !== 'running' && !app.legacy_migration_required && !app.bitcoin_migration_blocker && (
                   <>
                     <button className="btn-primary" disabled={isBusy || unavailable} title={unavailable ? unavailableMessage : undefined} onClick={() => handleAction(app.id, 'start')}>
                       {isBusy ? t('appStore.starting') : t('common.start')}

@@ -1248,6 +1248,15 @@ func (manager *ComposeAppManager) Inspect(ctx context.Context, appID string) (Ap
 		return manager.inspectCatalogRuntime(ctx, manifest, false)
 	case appmanifest.BitcoinCoreID:
 		runtime, found, runtimeErr := manager.inspectBitcoinCoreCatalogRuntime(ctx)
+		if runtimeErr == nil && found && (runtime.ImageRef == appmanifest.BitcoinCoreImage || isPreviousManagedBitcoinCoreImage(runtime.ImageRef)) {
+			if err := checkBitcoinStoreRPCBindings(runtime); err != nil {
+				status := "stopped"
+				if runtime.Running {
+					status = "running"
+				}
+				return AppInspection{Status: status, BitcoinMigrationBlocker: "bitcoin_legacy_ports"}, nil
+			}
+		}
 		if runtimeErr == nil && found && runtime.ImageRef != appmanifest.BitcoinCoreImage {
 			status := "stopped"
 			if runtime.Running {

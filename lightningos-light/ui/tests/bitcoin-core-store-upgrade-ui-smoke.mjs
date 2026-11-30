@@ -15,6 +15,7 @@ try {
     const calls = [], errors = []
     let running = true, upgraded = false, failure = false, confirm = false, dialogs = 0
     let blocker = ''
+    let legacy = false
     page.setDefaultTimeout(7000)
     page.on('pageerror', e => { errors.push(e.message); console.error(e.stack) })
     page.on('dialog', async dialog => { dialogs++; assert.equal(dialog.message(), blocker ? tr.appStore.bitcoinStopWithoutUpdateConfirm : tr.appStore.bitcoinStopConfirm); await (confirm ? dialog.accept() : dialog.dismiss()) })
@@ -23,7 +24,7 @@ try {
       const request = route.request(), path = new URL(request.url()).pathname
       if (path === '/api/auth/state') return route.fulfill({ json: { enabled: true, authenticated: true, csrf_token: 'fixture-csrf' } })
       if (path === '/api/apps') return route.fulfill({ json: [
-        { id: 'bitcoincore', name: 'Bitcoin Core', installed: true, status: running ? 'running' : 'stopped', installed_version: upgraded ? '31.3' : '31.2', available_version: '31.3', update_available: !upgraded, legacy_migration_required: Boolean(blocker), bitcoin_migration_blocker: blocker || undefined },
+        { id: 'bitcoincore', name: 'Bitcoin Core', installed: true, status: running ? 'running' : 'stopped', installed_version: upgraded ? '31.3' : '31.2', available_version: '31.3', update_available: !upgraded, legacy_migration_required: legacy, bitcoin_migration_blocker: blocker || undefined },
         { id: 'robosats', name: 'RoboSats', installed: true, status: 'running' }
       ] })
       if (path === '/api/apps/operations') return route.fulfill({ json: {} })
@@ -73,6 +74,14 @@ try {
     confirm = false
     await core.getByRole('button', { name: tr.appStore.bitcoinStopWithoutUpdate, exact: true }).click()
     assert.equal(calls.length, priorCalls, 'cancelled intentional shutdown must not stop Bitcoin Core')
+    running = false
+    await page.reload()
+    await core.getByText(tr.appStore.bitcoinMigrationBlockers.bitcoin_legacy_ports, { exact: true }).waitFor()
+    assert.equal(await core.getByRole('button', { name: tr.common.start, exact: true }).count(), 0, 'a current-tag container with custom ports cannot be recreated through Start')
+    legacy = true
+    await page.reload()
+    await core.getByText(tr.appStore.bitcoinMigrationBlockers.bitcoin_legacy_ports, { exact: true }).waitFor()
+    assert.equal(await core.getByRole('button', { name: tr.appStore.bitcoinLegacyMigrationAction, exact: true }).count(), 0)
     await page.screenshot({ path: `${output}/${language}.png`, fullPage: true })
     assert.deepEqual(errors, [])
     await context.close()

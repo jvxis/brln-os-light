@@ -77,7 +77,7 @@ func (a bitcoinCoreApp) Info(ctx context.Context) (appInfo, error) {
 		info.Status = "unknown"
 		return info, err
 	}
-	if !fileExists(paths.ComposePath) && !state.LegacyMigrationRequired {
+	if !fileExists(paths.ComposePath) && !state.LegacyMigrationRequired && state.BitcoinMigrationBlocker == "" {
 		return info, nil
 	}
 	info.Installed = true

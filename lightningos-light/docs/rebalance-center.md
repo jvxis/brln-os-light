@@ -283,6 +283,13 @@ keep_top = max_jobs − slots         // mantém deterministically
 explore = slots                      // random do tail
 ```
 
+Alvos com outbound quase zerado (urgentes) ficam nas posições determinísticas,
+à frente do sorteio. Desde a 0.5.61 isso não vale para o alvo retido para a
+segunda chance (barrado na guarda de retorno com custo apenas presumido): ele
+só roda com a vaga de exploração, então vai para o grupo sorteado mesmo
+quando está drenado. Antes, um canal retido com menos de 5% de outbound nunca
+era sorteado e aparecia como `roi_guardrail` em todo scan.
+
 ### 6.4 M3 — scarcity bypass
 
 Quando o número de candidatos é pequeno relativo a `max_jobs`, marcar TODOS

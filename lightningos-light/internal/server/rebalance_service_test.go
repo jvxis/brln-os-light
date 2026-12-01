@@ -4716,6 +4716,92 @@ func TestInjectSovereignExplorationSlotsDoesNotDisplaceUrgentTargets(t *testing.
 	}
 }
 
+func TestInjectSovereignExplorationSlotsDrawsDrainedSecondChanceTarget(t *testing.T) {
+	// Two urgent targets that pass the guardrails, one urgent target held for
+	// the second chance, and normal-liquidity targets behind them. The held
+	// one used to sit inside the deterministic urgent prefix and was never
+	// drawn.
+	candidates := []rebalanceTarget{
+		{Channel: RebalanceChannel{ChannelID: 1, CapacitySat: 1_000_000, LocalPct: 1.0}, Score: 100},
+		{Channel: RebalanceChannel{ChannelID: 2, CapacitySat: 1_000_000, LocalPct: 1.2}, Score: 90, SecondChanceOnly: true},
+		{Channel: RebalanceChannel{ChannelID: 3, CapacitySat: 1_000_000, LocalPct: 4.0}, Score: 80},
+		{Channel: RebalanceChannel{ChannelID: 4, CapacitySat: 1_000_000, LocalPct: 20}, Score: 70},
+		{Channel: RebalanceChannel{ChannelID: 5, CapacitySat: 1_000_000, LocalPct: 20}, Score: 60},
+		{Channel: RebalanceChannel{ChannelID: 6, CapacitySat: 1_000_000, LocalPct: 20}, Score: 50},
+	}
+	drawn := false
+	for i := 0; i < 200 && !drawn; i++ {
+		out := injectSovereignExplorationSlots(append([]rebalanceTarget(nil), candidates...), 3, 34, nil, nil)
+		if len(out) != len(candidates) {
+			t.Fatalf("length mismatch: %d vs %d", len(out), len(candidates))
+		}
+		if out[0].Channel.ChannelID != 1 || out[1].Channel.ChannelID != 3 {
+			t.Fatalf("urgent targets that pass the guardrails must keep the head in order: %+v", out[:2])
+		}
+		if out[0].ExplorationSlot || out[1].ExplorationSlot {
+			t.Fatalf("urgent targets that pass the guardrails must stay deterministic")
+		}
+		marked := 0
+		for _, candidate := range out {
+			if candidate.ExplorationSlot {
+				marked++
+				if candidate.Channel.ChannelID == 2 {
+					drawn = true
+				}
+			}
+		}
+		if marked != 1 {
+			t.Fatalf("expected exactly one exploration candidate, got %d", marked)
+		}
+	}
+	if !drawn {
+		t.Fatalf("a drained target held for the second chance was never drawn in 200 scans")
+	}
+}
+
+func TestInjectSovereignExplorationSlotsDrawsWhenOnlyHeldTargetsRemain(t *testing.T) {
+	// One runnable target and held ones only: the slot goes to a held target
+	// instead of a deterministic position being spent on it.
+	candidates := []rebalanceTarget{
+		{Channel: RebalanceChannel{ChannelID: 1, CapacitySat: 1_000_000, LocalPct: 1.0}, Score: 100, SecondChanceOnly: true},
+		{Channel: RebalanceChannel{ChannelID: 2, CapacitySat: 1_000_000, LocalPct: 20}, Score: 90},
+		{Channel: RebalanceChannel{ChannelID: 3, CapacitySat: 1_000_000, LocalPct: 3.0}, Score: 80, SecondChanceOnly: true},
+	}
+	out := injectSovereignExplorationSlots(candidates, 6, 20, nil, nil)
+	if out[0].Channel.ChannelID != 2 || out[0].ExplorationSlot {
+		t.Fatalf("the runnable target must lead and stay deterministic: %+v", out[0])
+	}
+	if !out[1].ExplorationSlot || !out[1].SecondChanceOnly {
+		t.Fatalf("expected a held target to receive the slot right after it: %+v", out[1])
+	}
+	if out[2].ExplorationSlot {
+		t.Fatalf("the configured share allows one slot, got a second one")
+	}
+}
+
+func TestSovereignSecondChanceTargetsLastKeepsOrderAndProbes(t *testing.T) {
+	candidates := []rebalanceTarget{
+		{Channel: RebalanceChannel{ChannelID: 9}, CooldownProbe: true},
+		{Channel: RebalanceChannel{ChannelID: 1}, SecondChanceOnly: true},
+		{Channel: RebalanceChannel{ChannelID: 2}},
+		{Channel: RebalanceChannel{ChannelID: 3}, SecondChanceOnly: true},
+		{Channel: RebalanceChannel{ChannelID: 4}},
+	}
+	out, held := sovereignSecondChanceTargetsLast(candidates, 1)
+	if held != 2 {
+		t.Fatalf("expected 2 held targets, got %d", held)
+	}
+	want := []uint64{9, 2, 4, 1, 3}
+	for i, id := range want {
+		if out[i].Channel.ChannelID != id {
+			t.Fatalf("position %d: want channel %d, got %d", i, id, out[i].Channel.ChannelID)
+		}
+	}
+	if same, none := sovereignSecondChanceTargetsLast(candidates[:1], 1); none != 0 || len(same) != 1 {
+		t.Fatalf("a list without held targets must come back unchanged")
+	}
+}
+
 func TestInjectSovereignExplorationSlotsKeepsLaneWhenAllCandidatesUrgent(t *testing.T) {
 	candidates := []rebalanceTarget{
 		{Channel: RebalanceChannel{ChannelID: 1, CapacitySat: 1_000_000, LocalPct: 1.0}, Score: 100},

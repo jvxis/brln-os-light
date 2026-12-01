@@ -57,10 +57,12 @@ type composeAppSnapshot struct {
 }
 
 type roboSatsValidatedFiles struct {
-	composeRaw     []byte
-	caddyfileRaw   []byte
-	certificateRaw []byte
-	privateKeyRaw  []byte
+	composeRaw             []byte
+	caddyfileRaw           []byte
+	certificateRaw         []byte
+	privateKeyRaw          []byte
+	upstreamCertificateRaw []byte
+	upstreamPrivateKeyRaw  []byte
 }
 
 type btcpayValidatedFiles struct {
@@ -1544,10 +1546,24 @@ func (manager *ComposeAppManager) validatedRoboSatsFiles() (roboSatsValidatedFil
 	if err := validateTLSKeyPair(certificateRaw, privateKeyRaw); err != nil {
 		return fail("app TLS key pair is invalid")
 	}
+	upstreamDir := filepath.Join(tlsDir, appmanifest.RoboSatsUpstreamTLSDir)
+	if err := validateRegularDirectory(upstreamDir); err != nil {
+		return fail("app upstream TLS directory is unavailable")
+	}
+	upstreamCert, err := readRegularFile(filepath.Join(upstreamDir, "server.crt"), 64*1024)
+	if err != nil {
+		return fail("app upstream TLS certificate is unavailable")
+	}
+	upstreamKey, err := readRegularFile(filepath.Join(upstreamDir, "server.key"), 64*1024)
+	if err != nil || validateTLSKeyPair(upstreamCert, upstreamKey) != nil {
+		return fail("app upstream TLS key pair is invalid")
+	}
 	files.composeRaw = composeRaw
 	files.caddyfileRaw = caddyfileRaw
 	files.certificateRaw = certificateRaw
 	files.privateKeyRaw = privateKeyRaw
+	files.upstreamCertificateRaw = upstreamCert
+	files.upstreamPrivateKeyRaw = upstreamKey
 	return files, nil
 }
 
@@ -1885,7 +1901,8 @@ func (manager *ComposeAppManager) createRoboSatsSnapshot(manifest appmanifest.Co
 	}
 	cleanup := func() {}
 	tlsDir := filepath.Join(snapshotRoot, appmanifest.RoboSatsTLSDir)
-	if err := ensureDirectoryTreeNoSymlink(tlsDir, 0700); err != nil {
+	upstreamDir := filepath.Join(tlsDir, appmanifest.RoboSatsUpstreamTLSDir)
+	if err := ensureDirectoryTreeNoSymlink(upstreamDir, 0700); err != nil {
 		return snapshot, func() {}, errors.New("failed to create app TLS snapshot")
 	}
 	caddyfilePath := filepath.Join(snapshotRoot, appmanifest.RoboSatsCaddyfileFile)
@@ -1899,6 +1916,8 @@ func (manager *ComposeAppManager) createRoboSatsSnapshot(manifest appmanifest.Co
 		{caddyfilePath, files.caddyfileRaw, "failed to snapshot app proxy configuration"},
 		{certificatePath, files.certificateRaw, "failed to snapshot app TLS certificate"},
 		{privateKeyPath, files.privateKeyRaw, "failed to snapshot app TLS private key"},
+		{filepath.Join(upstreamDir, "server.crt"), files.upstreamCertificateRaw, "failed to snapshot app upstream TLS certificate"},
+		{filepath.Join(upstreamDir, "server.key"), files.upstreamPrivateKeyRaw, "failed to snapshot app upstream TLS private key"},
 	} {
 		if err := writeAtomicRegularFile(file.path, file.data, 0600); err != nil {
 			return composeAppSnapshot{}, func() {}, errors.New(file.err)

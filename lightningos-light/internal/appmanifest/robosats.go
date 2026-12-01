@@ -1,6 +1,9 @@
 package appmanifest
 
-import "fmt"
+import (
+	"fmt"
+	"path/filepath"
+)
 
 const (
 	RoboSatsID             = "robosats"
@@ -9,11 +12,10 @@ const (
 	RoboSatsPrimaryService = "robosats"
 	RoboSatsCaddyfileFile  = "Caddyfile"
 	RoboSatsTLSDir         = "tls"
+	RoboSatsUpstreamTLSDir = "upstream"
 	RoboSatsPort           = 12596
 
-	// RoboSatsImage is pinned to the self-hosted-working release. v0.8.5-alpha
-	// regressed by leaving the order screen on its loading state.
-	RoboSatsImage    = "recksato/robosats-client:v0.8.4-alpha"
+	RoboSatsImage    = "recksato/robosats-client:v0.8.8-alpha"
 	RoboSatsTorImage = "osminogin/tor-simple:0.4.9.5"
 	// RoboSatsProxyImage terminates TLS/HTTP2 so slow Tor coordinator polls do
 	// not starve the Nostr relay WebSockets behind the browser connection limit.
@@ -47,6 +49,7 @@ func RoboSatsImageForVariant(variant AppImageVariant) (string, error) {
 }
 
 func RoboSatsCompose(caddyfilePath string, tlsDir string) string {
+	upstreamTLSDir := filepath.Join(tlsDir, RoboSatsUpstreamTLSDir)
 	return fmt.Sprintf(`services:
   tor:
     image: %s
@@ -65,6 +68,7 @@ func RoboSatsCompose(caddyfilePath string, tlsDir string) string {
       TOR_PROXY_PORT: 9050
     volumes:
       - robosats-data:/usr/src/robosats/data
+      - %s:/etc/nginx/ssl:ro
   proxy:
     image: %s
     restart: unless-stopped
@@ -74,7 +78,9 @@ func RoboSatsCompose(caddyfilePath string, tlsDir string) string {
       - "%d:%d"
     volumes:
       - %s:/etc/caddy/Caddyfile:ro
-      - %s:/etc/caddy/tls:ro
+      - %s:/etc/caddy/tls/server.crt:ro
+      - %s:/etc/caddy/tls/server.key:ro
+      - %s:/etc/caddy/upstream.crt:ro
       - caddy-data:/data
       - caddy-config:/config
 volumes:
@@ -83,7 +89,8 @@ volumes:
   tor-log:
   caddy-data:
   caddy-config:
-`, RoboSatsTorImage, RoboSatsImage, RoboSatsProxyImage, RoboSatsPort, RoboSatsPort, caddyfilePath, tlsDir)
+`, RoboSatsTorImage, RoboSatsImage, upstreamTLSDir, RoboSatsProxyImage, RoboSatsPort, RoboSatsPort, caddyfilePath,
+		filepath.Join(tlsDir, "server.crt"), filepath.Join(tlsDir, "server.key"), filepath.Join(upstreamTLSDir, "server.crt"))
 }
 
 func RoboSatsCaddyfile() string {
@@ -94,8 +101,10 @@ func RoboSatsCaddyfile() string {
 
 https://:%d {
 	tls /etc/caddy/tls/server.crt /etc/caddy/tls/server.key
-	reverse_proxy robosats:%d {
+	reverse_proxy https://robosats:%d {
 		transport http {
+			tls_server_name robosats
+			tls_trust_pool file /etc/caddy/upstream.crt
 			response_header_timeout 8s
 		}
 	}

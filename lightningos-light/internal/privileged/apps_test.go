@@ -615,7 +615,9 @@ func TestComposeAppRoboSatsLifecycleUsesBrokerOwnedProxySnapshot(t *testing.T) {
 		t.Fatalf("execution manifest did not use the named data volume:\n%s", runner.composeSnapshot)
 	}
 	if !strings.Contains(runner.composeSnapshot, appmanifest.RoboSatsCaddyfileFile+":/etc/caddy/Caddyfile:ro") ||
-		!strings.Contains(runner.composeSnapshot, appmanifest.RoboSatsTLSDir+":/etc/caddy/tls:ro") {
+		!strings.Contains(runner.composeSnapshot, "server.key:/etc/caddy/tls/server.key:ro") ||
+		!strings.Contains(runner.composeSnapshot, "server.crt:/etc/caddy/upstream.crt:ro") ||
+		!strings.Contains(runner.composeSnapshot, appmanifest.RoboSatsUpstreamTLSDir+":/etc/nginx/ssl:ro") {
 		t.Fatalf("broker snapshot proxy mounts missing:\n%s", runner.composeSnapshot)
 	}
 	for _, arg := range lifecycle.args {
@@ -631,6 +633,8 @@ func TestComposeAppRoboSatsLifecycleUsesBrokerOwnedProxySnapshot(t *testing.T) {
 		filepath.Join(privilegedAppsRoot, appmanifest.RoboSatsID, appmanifest.RoboSatsCaddyfileFile),
 		filepath.Join(privilegedAppsRoot, appmanifest.RoboSatsID, appmanifest.RoboSatsTLSDir, "server.crt"),
 		filepath.Join(privilegedAppsRoot, appmanifest.RoboSatsID, appmanifest.RoboSatsTLSDir, "server.key"),
+		filepath.Join(privilegedAppsRoot, appmanifest.RoboSatsID, appmanifest.RoboSatsTLSDir, appmanifest.RoboSatsUpstreamTLSDir, "server.crt"),
+		filepath.Join(privilegedAppsRoot, appmanifest.RoboSatsID, appmanifest.RoboSatsTLSDir, appmanifest.RoboSatsUpstreamTLSDir, "server.key"),
 	} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("persistent broker asset missing after lifecycle call: %s: %v", path, err)
@@ -1756,6 +1760,13 @@ func writeTestRoboSatsApp(t *testing.T) string {
 	certificate, privateKey := testTLSKeyPair(t)
 	mustWriteTestFile(t, filepath.Join(tlsDir, "server.crt"), certificate, 0600)
 	mustWriteTestFile(t, filepath.Join(tlsDir, "server.key"), privateKey, 0600)
+	upstreamDir := filepath.Join(tlsDir, appmanifest.RoboSatsUpstreamTLSDir)
+	if err := os.MkdirAll(upstreamDir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	upstreamCertificate, upstreamPrivateKey := testTLSKeyPair(t)
+	mustWriteTestFile(t, filepath.Join(upstreamDir, "server.crt"), upstreamCertificate, 0600)
+	mustWriteTestFile(t, filepath.Join(upstreamDir, "server.key"), upstreamPrivateKey, 0600)
 	return appsRoot
 }
 

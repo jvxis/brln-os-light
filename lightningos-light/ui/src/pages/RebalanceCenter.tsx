@@ -1652,6 +1652,8 @@ export default function RebalanceCenter() {
         return t('rebalanceCenter.overview.scanDetailQueued')
       case 'guaranteed_slot_queued':
         return t('rebalanceCenter.overview.scanReasonGuaranteedSlotQueued')
+      case 'guaranteed_stock_gate':
+        return t('rebalanceCenter.overview.scanReasonGuaranteedStockGate')
       case 'guaranteed_structural_cooldown':
         return t('rebalanceCenter.overview.scanReasonGuaranteedStructuralCooldown')
       case 'guaranteed_target_not_eligible':
@@ -1724,6 +1726,8 @@ export default function RebalanceCenter() {
         return t('rebalanceCenter.overview.scanReasonSovereignLive')
       case 'guaranteed_slot_queued':
         return t('rebalanceCenter.overview.scanReasonGuaranteedSlotQueued')
+      case 'guaranteed_stock_gate':
+        return t('rebalanceCenter.overview.scanReasonGuaranteedStockGate')
       case 'guaranteed_structural_cooldown':
         return t('rebalanceCenter.overview.scanReasonGuaranteedStructuralCooldown')
       case 'guaranteed_target_not_eligible':

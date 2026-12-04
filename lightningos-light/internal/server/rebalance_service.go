@@ -2926,11 +2926,39 @@ func filterGuaranteedRebalanceTargets(targets []RebalanceChannel, cooldowns map[
 	return kept, skipped
 }
 
+const guaranteedStockGateReason = "guaranteed_stock_gate"
+
+// filterGuaranteedStockedTargets drops guaranteed targets whose paid stock has
+// not sold yet, with the same stock gate the sovereign scheduler applies. The
+// slot looked only at the distance to the target balance, so a channel that
+// did not sell kept receiving one lot per scan until it reached the target,
+// and those lots took the daily budget from the channels that were selling. A
+// guaranteed channel that sells is not affected: its allowed stock follows
+// its own sales. With the stock gate off, or the levels unknown, nothing is
+// dropped. Returns the targets still eligible and how many were dropped.
+func filterGuaranteedStockedTargets(targets []RebalanceChannel, levels map[uint64]sovereignStockLevel, cfg RebalanceConfig, settings map[uint64]channelSetting) ([]RebalanceChannel, int) {
+	if len(targets) == 0 || len(levels) == 0 {
+		return targets, 0
+	}
+	kept := make([]RebalanceChannel, 0, len(targets))
+	skipped := 0
+	for _, target := range targets {
+		targetCfg := effectiveConfigForTarget(cfg, settings[target.ChannelID])
+		if sovereignStockGateBlocks(levels[target.ChannelID], target.CapacitySat, targetCfg) {
+			skipped++
+			continue
+		}
+		kept = append(kept, target)
+	}
+	return kept, skipped
+}
+
 // queueGuaranteedRebalanceSlot reserves at most one automatic job for the
 // operator-selected pool before either scheduler evaluates its normal plan.
 // It intentionally bypasses score/history/economic filters, while retaining
-// the manual-target safety checks, channel-busy guard, fee cap, auto budget
-// and the structural (no-route) cooldown shared with the sovereign scheduler.
+// the manual-target safety checks, channel-busy guard, fee cap, auto budget,
+// the structural (no-route) cooldown and the stock gate shared with the
+// sovereign scheduler.
 func (s *RebalanceService) queueGuaranteedRebalanceSlot(ctx context.Context, cfg RebalanceConfig, channels []RebalanceChannel, settings map[uint64]channelSetting, lastAutoByTarget map[uint64]time.Time, lastGuaranteedByTarget map[uint64]time.Time, scanAt time.Time) guaranteedRebalanceSlotResult {
 	result := guaranteedRebalanceSlotResult{}
 	targets := orderGuaranteedRebalanceTargets(channels, lastGuaranteedByTarget)
@@ -2961,6 +2989,23 @@ func (s *RebalanceService) queueGuaranteedRebalanceSlot(ctx context.Context, cfg
 	}
 	if len(targets) == 0 {
 		return result
+	}
+	if cfg.StockGateEnabled {
+		stockIDs := make([]uint64, 0, len(targets))
+		for _, target := range targets {
+			stockIDs = append(stockIDs, target.ChannelID)
+		}
+		stocked := 0
+		targets, stocked = filterGuaranteedStockedTargets(targets, s.loadSovereignStockLevels(ctx, cfg, channels, stockIDs, scanAt), cfg, settings)
+		if stocked > 0 {
+			result.SkipReason = guaranteedStockGateReason
+			if s.logger != nil {
+				s.logger.Printf("rebalance guaranteed slot: %d target(s) skipped, paid stock not sold yet", stocked)
+			}
+		}
+		if len(targets) == 0 {
+			return result
+		}
 	}
 
 	budget, spentAuto, _, spentTotal := s.getDailyBudget(ctx)
@@ -13022,6 +13067,7 @@ func buildScanDetail(reasons map[string]int, remaining int64, candidates int, qu
 	}
 	ordered := []reasonEntry{
 		{key: "guaranteed_slot_queued", label: "guaranteed slot queued"},
+		{key: guaranteedStockGateReason, label: "guaranteed target waiting for its paid stock to sell"},
 		{key: guaranteedStructuralCooldownReason, label: "guaranteed target in structural cooldown"},
 		{key: guaranteedTargetNotEligibleReason, label: "guaranteed target not eligible"},
 		{key: "channel_busy", label: "channel busy"},

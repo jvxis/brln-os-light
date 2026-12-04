@@ -5415,6 +5415,7 @@
         "scanReasonTargetNotFound": "target not found",
         "scanReasonStartError": "start error",
         "scanReasonGuaranteedSlotQueued": "guaranteed slot queued",
+        "scanReasonGuaranteedStockGate": "guaranteed target waiting: the liquidity already bought there has not sold yet",
         "scanReasonGuaranteedStructuralCooldown": "guaranteed target paused: no route in recent attempts (structural cooldown)",
         "scanReasonGuaranteedTargetNotEligible": "guaranteed target skipped: its fee is not above the peer's fee, or it is inside the deadband",
         "lastManualRestartQueued": "Manual restart watch queued: {{count}}",

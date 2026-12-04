@@ -148,6 +148,18 @@ Sovereign, no máximo um canal marcado e abaixo do alvo é enfileirado. Canais
 críticos (`outbound < 1,5%`) vêm antes dos altos (`outbound < 5%`); dentro da
 mesma faixa vence o que está há mais tempo sem job automático.
 
+Desde a 0.5.61, com o stock gate ligado, a vaga espera a venda como o Sovereign
+(`guaranteed_stock_gate`): quando o estoque pago e ainda não vendido do peer
+cobre o estoque permitido (`stock_gate_min_stock_pct` ou
+`stock_gate_cover_days` das vendas do próprio peer), o canal é pulado e a vaga
+segue para o próximo da fila. Os dois primeiros lotes nunca são segurados, e um
+canal que vende continua sendo abastecido, porque o estoque permitido acompanha
+a venda dele. Antes, a vaga olhava só a distância até o alvo: um canal sem
+venda recebia um lote por scan até o alvo e consumia o orçamento diário dos
+canais que estavam vendendo. Os lotes comprados pela vaga também passaram a
+contar como estoque para o stock gate do Sovereign; antes eram invisíveis para
+ele. Com o stock gate desligado nada muda.
+
 Essa fila ignora score e filtros econômicos/históricos, mas continua sujeita
 ao budget automático, fee cap, canal ocupado, déficit/mínimo executável e
 viabilidade operacional de sources/rota. Desde a 0.5.54 ela também respeita o

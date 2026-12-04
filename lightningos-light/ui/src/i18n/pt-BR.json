@@ -5415,6 +5415,7 @@
       "scanReasonTargetNotFound": "target não encontrado",
       "scanReasonStartError": "erro ao iniciar",
       "scanReasonGuaranteedSlotQueued": "vaga garantida enfileirada",
+      "scanReasonGuaranteedStockGate": "vaga garantida em espera: a liquidez já comprada para o canal ainda não foi vendida",
       "scanReasonGuaranteedStructuralCooldown": "vaga garantida pausada: sem rota nas últimas tentativas (cooldown estrutural)",
       "scanReasonGuaranteedTargetNotEligible": "vaga garantida pulada: a fee do canal não está acima da fee do peer, ou o canal está dentro da banda morta",
       "lastManualRestartQueued": "Manual restart watch enfileirou: {{count}}",

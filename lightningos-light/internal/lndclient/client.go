@@ -191,10 +191,14 @@ const (
 	runtimeInfoSyncingTTL        = 30 * time.Second
 	runtimeInfoReadyTTL          = 60 * time.Second
 	runtimeInfoBackoffMax        = 5 * time.Minute
-	maxGRPCMsgSize               = 32 * 1024 * 1024
 	defaultConnectPeerTimeoutSec = uint64(8)
 	nodeAliasCacheTTL            = 30 * time.Minute
 	nodeAliasNotFoundCacheTTL    = 5 * time.Minute
+
+	// Same limit lnd sets on its server and lncli sets on its client
+	// (lnrpc.MaxGrpcMsgSize). A wallet with a long on-chain history answers
+	// GetTransactions with more than 32 MiB.
+	maxGRPCMsgSize = 200 * 1024 * 1024
 )
 
 var peerNeighborCriteriaTiers = []peerNeighborCriteria{

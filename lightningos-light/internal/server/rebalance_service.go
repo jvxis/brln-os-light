@@ -12156,6 +12156,10 @@ func injectSovereignExplorationSlots(candidates []rebalanceTarget, maxJobs int, 
 		// Need at least 2 non-probes so one can stay "top" and one can explore.
 		return candidates
 	}
+	// Targets held for the second chance go behind the ones that can run on
+	// their own merit, so the draw below can reach them.
+	candidates, heldCount := sovereignSecondChanceTargetsLast(candidates, probeCount)
+	runnableEnd := len(candidates) - heldCount
 	// Default burnoutFn to "never burned" when caller passes nil (e.g. unit
 	// tests that exercise the pure ranking logic).
 	if burnoutFn == nil {
@@ -12197,11 +12201,16 @@ func injectSovereignExplorationSlots(candidates []rebalanceTarget, maxJobs int, 
 	// configured deterministic positions and draw the exploration slot from the
 	// remaining urgent tail instead.
 	urgentEnd := probeCount
-	for urgentEnd < len(candidates) && sovereignOutboundUrgency(candidates[urgentEnd].Channel) > sovereignOutboundUrgencyNormal {
+	for urgentEnd < runnableEnd && sovereignOutboundUrgency(candidates[urgentEnd].Channel) > sovereignOutboundUrgencyNormal {
 		urgentEnd++
 	}
 	if urgentEnd < len(candidates) && keepTop < urgentEnd {
 		keepTop = urgentEnd
+	}
+	// A held target cannot use a deterministic position: it runs only with
+	// the slot. Keep every one of them in the draw pool.
+	if heldCount > 0 && keepTop > runnableEnd {
+		keepTop = runnableEnd
 	}
 	if keepTop >= len(candidates) {
 		return candidates

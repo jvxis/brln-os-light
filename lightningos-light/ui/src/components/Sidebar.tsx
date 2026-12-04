@@ -20,6 +20,7 @@ type MenuConfig = {
 }
 
 type SidebarProps = {
+  christmasWeek: boolean
   routes: RouteItem[]
   allRoutes: RouteItem[]
   menuConfig: MenuConfig
@@ -46,6 +47,7 @@ const readOpenGroups = () => {
 }
 
 export default function Sidebar({
+  christmasWeek,
   routes,
   allRoutes,
   menuConfig,
@@ -382,7 +384,10 @@ export default function Sidebar({
           Los
         </div>
         <div className="flex-1">
-          <p className="text-lg font-semibold">{t('topbar.productName')}</p>
+          <p className="text-lg font-semibold">
+            {t('topbar.productName')}
+            {christmasWeek && <span className="christmas-tree" aria-hidden="true">🎄</span>}
+          </p>
           <p className="text-xs text-fog/60">{t(isRegtestLab() ? 'topbar.regtestOnly' : 'topbar.mainnetOnly')}</p>
         </div>
         <button

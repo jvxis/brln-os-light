@@ -63,6 +63,7 @@ import {
   type ThemeMode,
   type VisualThemeKey
 } from './theme'
+import useChristmasWeek from './utils/useChristmasWeek'
 
 const readHashRoute = () => {
   const rawHash = window.location.hash.startsWith('#')
@@ -171,6 +172,7 @@ const applyMenuConfig = (routes: RouteItem[], config: MenuConfig) => {
 }
 
 export default function App() {
+  const christmasWeek = useChristmasWeek()
   const { t, i18n } = useTranslation()
   const route = useHashRoute()
   const [initialAppearance] = useState(() => resolveStoredAppearance(window.localStorage))
@@ -589,6 +591,7 @@ export default function App() {
           aria-hidden="true"
         />
         <Sidebar
+          christmasWeek={christmasWeek}
           routes={sidebarRoutes}
           allRoutes={baseRoutes}
           menuConfig={menuConfig}
@@ -600,6 +603,7 @@ export default function App() {
         />
         <div className="app-workspace flex-1 flex flex-col min-w-0">
           <Topbar
+            christmasWeek={christmasWeek}
             onMenuToggle={() => setMenuOpen((prev) => !prev)}
             menuOpen={menuOpen}
             theme={theme}

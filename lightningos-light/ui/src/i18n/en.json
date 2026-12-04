@@ -5416,6 +5416,7 @@
         "scanReasonStartError": "start error",
         "scanReasonGuaranteedSlotQueued": "guaranteed slot queued",
         "scanReasonGuaranteedStructuralCooldown": "guaranteed target paused: no route in recent attempts (structural cooldown)",
+        "scanReasonGuaranteedTargetNotEligible": "guaranteed target skipped: its fee is not above the peer's fee, or it is inside the deadband",
         "lastManualRestartQueued": "Manual restart watch queued: {{count}}",
         "manualRestartReasons": "Manual restart watch reasons: {{value}}.",
         "budgetPaused": {

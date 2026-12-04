@@ -1654,6 +1654,8 @@ export default function RebalanceCenter() {
         return t('rebalanceCenter.overview.scanReasonGuaranteedSlotQueued')
       case 'guaranteed_structural_cooldown':
         return t('rebalanceCenter.overview.scanReasonGuaranteedStructuralCooldown')
+      case 'guaranteed_target_not_eligible':
+        return t('rebalanceCenter.overview.scanReasonGuaranteedTargetNotEligible')
       default:
         return reason
     }
@@ -1724,6 +1726,8 @@ export default function RebalanceCenter() {
         return t('rebalanceCenter.overview.scanReasonGuaranteedSlotQueued')
       case 'guaranteed_structural_cooldown':
         return t('rebalanceCenter.overview.scanReasonGuaranteedStructuralCooldown')
+      case 'guaranteed_target_not_eligible':
+        return t('rebalanceCenter.overview.scanReasonGuaranteedTargetNotEligible')
       case 'target_not_found':
         return t('rebalanceCenter.overview.scanReasonTargetNotFound')
       case 'start_error':

@@ -163,6 +163,15 @@ re-enfileirado a cada scan (≈ 90 jobs falhos/dia ocupando um worker). O ID tam
 `channel_id_str` para não perder precisão no JavaScript e manter separados
 canais paralelos do mesmo peer.
 
+Desde a 0.5.61 a vaga também pula o canal que o próprio job recusaria
+(`guaranteed_target_not_eligible`): canal inativo, déficit dentro da banda
+morta ou fee de saída que não está acima da fee do peer. A lista da vaga usava
+só a elegibilidade manual, que compara o orçamento de fee com o custo do peer;
+o job automático exige fee de saída estritamente maior que a do peer. Um canal
+com as duas fees iguais passava na primeira e caía na segunda: ocupava a vaga
+em todo scan e o job terminava na hora como `target not eligible`. Agora a vaga
+segue para o próximo canal da fila.
+
 Implementado em três gates ([rebalance_service.go:2710](../internal/server/rebalance_service.go#L2710),
 [rebalance_service.go:2627](../internal/server/rebalance_service.go#L2627),
 [rebalance_service.go:8217](../internal/server/rebalance_service.go#L8217)).

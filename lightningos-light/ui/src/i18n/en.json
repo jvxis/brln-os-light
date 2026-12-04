@@ -1377,6 +1377,17 @@
     "updateAvailable": "Update available",
     "bitcoinUpdateInstructions": "To apply the available Bitcoin Core version ({{version}}), click Stop, wait until it has stopped, then click Start. Blocks, indexes, wallets and settings are retained. LND and dependent apps temporarily lose their Bitcoin connection. Updating LOS alone does not update a running Bitcoin Core container.",
     "bitcoinStopConfirm": "Stop Bitcoin Core? LND and dependent apps will temporarily lose their Bitcoin connection. Wait for shutdown to finish before clicking Start to apply the available version. Do not uninstall the app to update it.",
+    "bitcoinStopWithoutUpdate": "Stop without updating",
+    "bitcoinStopWithoutUpdateConfirm": "Stop Bitcoin Core without updating? The Store cannot complete this migration in the current configuration. LND and dependent apps will lose their Bitcoin connection. Cancel to leave Bitcoin Core running.",
+    "bitcoinMigrationBlockedTitle": "Automatic Bitcoin Core migration blocked",
+    "bitcoinMigrationBlockers": {
+      "bitcoin_legacy_image": "The existing image cannot be verified as an eligible legacy image. Do not stop Bitcoin Core to update it.",
+      "bitcoin_legacy_ports": "The existing RPC/ZMQ or P2P port bindings are not compatible with automatic migration. The Store will not remove or replace those bindings. Do not stop Bitcoin Core to update it.",
+      "bitcoin_legacy_network": "The existing Docker network cannot be migrated automatically. Do not stop Bitcoin Core to update it.",
+      "bitcoin_legacy_storage": "The existing data directory does not match the storage enrolled by the Store. Do not stop Bitcoin Core to update it.",
+      "bitcoin_legacy_apps_running": "Other containers are attached to the existing Bitcoin network. Review those dependencies before migrating Bitcoin Core.",
+      "unknown": "The existing Bitcoin configuration could not be verified for automatic migration. Do not stop Bitcoin Core to update it."
+    },
     "upToDate": "Up to date",
     "filters": {
       "all": "All",
@@ -5404,7 +5415,9 @@
         "scanReasonTargetNotFound": "target not found",
         "scanReasonStartError": "start error",
         "scanReasonGuaranteedSlotQueued": "guaranteed slot queued",
+        "scanReasonGuaranteedStockGate": "guaranteed target waiting: the liquidity already bought there has not sold yet",
         "scanReasonGuaranteedStructuralCooldown": "guaranteed target paused: no route in recent attempts (structural cooldown)",
+        "scanReasonGuaranteedTargetNotEligible": "guaranteed target skipped: its fee is not above the peer's fee, or it is inside the deadband",
         "lastManualRestartQueued": "Manual restart watch queued: {{count}}",
         "manualRestartReasons": "Manual restart watch reasons: {{value}}.",
         "budgetPaused": {

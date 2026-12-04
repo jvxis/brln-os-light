@@ -1789,6 +1789,7 @@ export type AppStoreInfo = {
   security_notices?: string[]
   operation?: AppOperationInfo
   legacy_migration_required?: boolean
+  bitcoin_migration_blocker?: string
   available_version?: string
   installed_version?: string
   update_available?: boolean

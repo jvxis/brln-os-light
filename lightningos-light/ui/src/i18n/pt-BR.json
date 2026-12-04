@@ -1377,6 +1377,17 @@
     "updateAvailable": "Atualização disponível",
     "bitcoinUpdateInstructions": "Para aplicar a versão disponível do Bitcoin Core ({{version}}), clique em Parar, aguarde o encerramento e clique em Iniciar. Blocos, índices, carteiras e configurações são preservados. O LND e os apps dependentes ficam temporariamente sem conexão com o Bitcoin. Atualizar apenas o LOS não atualiza um container Bitcoin Core em execução.",
     "bitcoinStopConfirm": "Parar o Bitcoin Core? O LND e os apps dependentes ficarão temporariamente sem conexão com o Bitcoin. Aguarde o encerramento antes de clicar em Iniciar para aplicar a versão disponível. Não desinstale o app para atualizá-lo.",
+    "bitcoinStopWithoutUpdate": "Parar sem atualizar",
+    "bitcoinStopWithoutUpdateConfirm": "Parar o Bitcoin Core sem atualizar? A Loja não consegue concluir a migração com a configuração atual. O LND e os apps dependentes perderão a conexão com o Bitcoin. Cancele para mantê-lo em execução.",
+    "bitcoinMigrationBlockedTitle": "Migração automática do Bitcoin Core bloqueada",
+    "bitcoinMigrationBlockers": {
+      "bitcoin_legacy_image": "Não foi possível verificar a imagem atual como uma imagem legada elegível. Não pare o Bitcoin Core para atualizar.",
+      "bitcoin_legacy_ports": "As portas RPC/ZMQ ou P2P atuais não são compatíveis com a migração automática. A Loja não vai remover nem substituir essas publicações. Não pare o Bitcoin Core para atualizar.",
+      "bitcoin_legacy_network": "A rede Docker atual não pode ser migrada automaticamente. Não pare o Bitcoin Core para atualizar.",
+      "bitcoin_legacy_storage": "O diretório de dados atual não corresponde ao armazenamento cadastrado pela Loja. Não pare o Bitcoin Core para atualizar.",
+      "bitcoin_legacy_apps_running": "Outros contêineres estão conectados à rede do Bitcoin. Revise essas dependências antes de migrar o Bitcoin Core.",
+      "unknown": "Não foi possível verificar a configuração atual para a migração automática. Não pare o Bitcoin Core para atualizar."
+    },
     "upToDate": "Atualizado",
     "filters": {
       "all": "Todos",
@@ -5404,7 +5415,9 @@
       "scanReasonTargetNotFound": "target não encontrado",
       "scanReasonStartError": "erro ao iniciar",
       "scanReasonGuaranteedSlotQueued": "vaga garantida enfileirada",
+      "scanReasonGuaranteedStockGate": "vaga garantida em espera: a liquidez já comprada para o canal ainda não foi vendida",
       "scanReasonGuaranteedStructuralCooldown": "vaga garantida pausada: sem rota nas últimas tentativas (cooldown estrutural)",
+      "scanReasonGuaranteedTargetNotEligible": "vaga garantida pulada: a fee do canal não está acima da fee do peer, ou o canal está dentro da banda morta",
       "lastManualRestartQueued": "Manual restart watch enfileirou: {{count}}",
       "manualRestartReasons": "Motivos do manual restart watch: {{value}}.",
       "budgetPaused": {

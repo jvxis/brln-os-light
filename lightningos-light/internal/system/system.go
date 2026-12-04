@@ -1829,23 +1829,34 @@ func EnsureAppStorageWithBroker(ctx context.Context) (bool, error) {
 }
 
 func InspectAppWithBroker(ctx context.Context, appID string) (handled bool, status string, cpuPercentRaw float64, legacyMigrationRequired bool, err error) {
+	handled, state, err := InspectAppDetailsWithBroker(ctx, appID)
+	return handled, state.Status, state.CPUPercentRaw, state.LegacyMigrationRequired, err
+}
+
+func InspectAppDetailsWithBroker(ctx context.Context, appID string) (bool, privileged.AppInspection, error) {
 	privilegedState.RLock()
 	client := privilegedState.client
 	privilegedState.RUnlock()
 	if client == nil {
-		return false, "", 0, false, nil
+		return false, privileged.AppInspection{}, nil
 	}
 	switch client.Mode() {
 	case "enforce":
-		status, cpuPercentRaw, legacyMigrationRequired, err := client.InspectApp(ctx, appID)
-		return true, status, cpuPercentRaw, legacyMigrationRequired, err
+		if detailed, ok := client.(interface {
+			InspectAppDetails(context.Context, string) (privileged.AppInspection, error)
+		}); ok {
+			state, err := detailed.InspectAppDetails(ctx, appID)
+			return true, state, err
+		}
+		status, cpu, legacy, err := client.InspectApp(ctx, appID)
+		return true, privileged.AppInspection{Status: status, CPUPercentRaw: cpu, LegacyMigrationRequired: legacy}, err
 	case "shadow":
 		shadowCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		_, _, _, _ = client.InspectApp(shadowCtx, appID)
-		return false, "", 0, false, nil
+		return false, privileged.AppInspection{}, nil
 	default:
-		return false, "", 0, false, nil
+		return false, privileged.AppInspection{}, nil
 	}
 }
 

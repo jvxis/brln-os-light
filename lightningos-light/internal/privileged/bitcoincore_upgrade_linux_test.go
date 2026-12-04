@@ -67,6 +67,125 @@ func TestBitcoinCoreStartupHealthFailureIsNotReportedAsSuccess(t *testing.T) {
 	}
 }
 
+func TestBitcoinCoreMigrationPreflightChecksBeforeStopping(t *testing.T) {
+	for _, test := range []struct {
+		name, image, hostIP, blocker string
+		wrongID                      bool
+	}{
+		{name: "historical default", image: "bitcoin/bitcoin:latest", hostIP: "127.0.0.1"},
+		{name: "verified digest", image: bitcoinCoreOfficialLegacy312, hostIP: "127.0.0.1"},
+		{name: "mismatched image ID", image: bitcoinCoreOfficialLegacy312, hostIP: "127.0.0.1", wrongID: true, blocker: "bitcoin_legacy_image"},
+		{name: "unknown digest", image: "bitcoin/bitcoin@sha256:" + strings.Repeat("c", 64), hostIP: "127.0.0.1", blocker: "bitcoin_legacy_image"},
+		{name: "LAN on verified digest", image: bitcoinCoreOfficialLegacy312, hostIP: "192.0.2.25", blocker: "bitcoin_legacy_ports"},
+		{name: "wildcard RPC", image: "bitcoin/bitcoin:latest", hostIP: "0.0.0.0", blocker: "bitcoin_legacy_ports"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			manager, runner, _, dataDir := newTestBitcoinCoreLifecycleManager(t)
+			id := strings.Repeat("b", 64)
+			imageID := "sha256:" + strings.Repeat("c", 64)
+			baseHook := runner.hook
+			runner.hook = func(path string, args []string) (string, error, bool) {
+				if path == dockerPath && len(args) > 1 && args[0] == "ps" && args[1] == "-a" {
+					return id, nil, true
+				}
+				if path == dockerPath && reflect.DeepEqual(args, []string{"inspect", id}) {
+					raw := strings.Replace(legacyBitcoinInspectJSON(id, imageID, dataDir), "bitcoin/bitcoin:latest", test.image, 1)
+					raw = strings.Replace(raw, `"PortBindings":{}`, `"PortBindings":{"8332/tcp":[{"HostIp":"`+test.hostIP+`","HostPort":"8332"}]}`, 1)
+					return raw, nil, true
+				}
+				if path == dockerPath && reflect.DeepEqual(args, []string{"image", "inspect", "--format", "{{.Id}}", bitcoinCoreOfficialLegacy312}) {
+					if test.wrongID {
+						return "sha256:" + strings.Repeat("d", 64), nil, true
+					}
+					return imageID, nil, true
+				}
+				if isLegacyBitcoinNetworkInspect(args) {
+					return legacyBitcoinNetworkInspectOutput(id), nil, true
+				}
+				return baseHook(path, args)
+			}
+			got, err := manager.Inspect(context.Background(), appmanifest.BitcoinCoreID)
+			if err != nil || got.Status != "running" || !got.LegacyMigrationRequired || got.BitcoinMigrationBlocker != test.blocker {
+				t.Fatalf("unexpected read-only preflight: %+v, %v", got, err)
+			}
+			if test.blocker != "" {
+				err := manager.Lifecycle(context.Background(), appmanifest.BitcoinCoreID, AppLifecycleStart, false)
+				var blocked *bitcoinLegacyMigrationError
+				if !errors.As(err, &blocked) || blocked.Code != test.blocker {
+					t.Fatalf("lifecycle did not reject preflight blocker %q: %v", test.blocker, err)
+				}
+			}
+			for _, command := range runner.commands {
+				for _, arg := range command.args {
+					switch arg {
+					case "stop", "up", "down", "rm", "commit", "pull":
+						t.Fatalf("blocked/read-only preflight reached a Docker mutation: %v", command)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestBitcoinCoreManagedImageDoesNotBypassPortGuard(t *testing.T) {
+	for _, image := range []string{appmanifest.BitcoinCoreImage, "lightningos/bitcoin-core:31.2"} {
+		for _, test := range []struct {
+			name, binding string
+			blocked       bool
+		}{
+			{name: "standard", binding: `{"HostIp":"127.0.0.1","HostPort":"8332"}`},
+			{name: "LAN", binding: `{"HostIp":"127.0.0.1","HostPort":"8332"},{"HostIp":"192.0.2.25","HostPort":"8332"}`, blocked: true},
+			{name: "remapped loopback", binding: `{"HostIp":"127.0.0.1","HostPort":"18332"}`, blocked: true},
+		} {
+			t.Run(image+"/"+test.name, func(t *testing.T) {
+				manager, runner, _, dataDir := newTestBitcoinCoreLifecycleManager(t)
+				id := strings.Repeat("b", 64)
+				base := runner.hook
+				raw := managedBitcoinInspectJSON(id, lifecycleTestBitcoinCoreImageID, dataDir)
+				raw = strings.ReplaceAll(raw, appmanifest.BitcoinCoreImage, image)
+				raw = strings.Replace(raw, `"Running":true`, `"Running":false`, 1)
+				raw = strings.Replace(raw, `"PortBindings":{}`, `"PortBindings":{"8332/tcp":[`+test.binding+`]}`, 1)
+				runner.hook = func(path string, args []string) (string, error, bool) {
+					if path == dockerPath && len(args) > 1 && args[0] == "ps" && args[1] == "-a" {
+						return id, nil, true
+					}
+					if path == dockerPath && reflect.DeepEqual(args, []string{"inspect", id}) {
+						return raw, nil, true
+					}
+					return base(path, args)
+				}
+				ctx := context.Background()
+				if !test.blocked {
+					migration, err := manager.prepareLegacyBitcoinMigration(ctx)
+					if err != nil || migration != nil {
+						t.Fatalf("standard app must keep its ordinary path: %v", err)
+					}
+					return
+				}
+				got, err := manager.Inspect(ctx, appmanifest.BitcoinCoreID)
+				if err != nil || got.Status != "stopped" || got.LegacyMigrationRequired || got.BitcoinMigrationBlocker != "bitcoin_legacy_ports" {
+					t.Fatalf("managed image hid incompatible bindings: %+v, %v", got, err)
+				}
+				for _, action := range []AppLifecycleAction{AppLifecycleStart, AppLifecycleRestart} {
+					err := manager.Lifecycle(ctx, appmanifest.BitcoinCoreID, action, false)
+					var blocker *bitcoinLegacyMigrationError
+					if !errors.As(err, &blocker) || blocker.Code != "bitcoin_legacy_ports" {
+						t.Fatalf("%s did not refuse replacement: %v", action, err)
+					}
+				}
+				for _, command := range runner.commands {
+					for _, arg := range command.args {
+						switch arg {
+						case "stop", "up", "down", "rm", "commit", "pull":
+							t.Fatalf("blocked operation reached a Docker mutation: %v", command)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestBitcoinCoreStopSucceedsWithoutRunningContainerOrStartupProbe(t *testing.T) {
 	manager, runner, _, _ := newTestBitcoinCoreLifecycleManager(t)
 	runner.containerID = ""

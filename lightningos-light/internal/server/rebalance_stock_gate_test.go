@@ -454,3 +454,62 @@ func TestStockGateReopensWhenSiblingsRunLow(t *testing.T) {
 		t.Fatalf("a sibling's lot must count once: %+v", once)
 	}
 }
+
+// 0.5.61: the guaranteed slot waits for sales like the sovereign scheduler,
+// and its own lots count as stock.
+func TestGuaranteedSlotRespectsStockGate(t *testing.T) {
+	cfg := stockGateTestConfig()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	channels := []sovereignStockChannel{
+		{ChannelID: 1, PeerPubkey: "peer-idle", LocalBalanceSat: 4_000_000},
+		{ChannelID: 2, PeerPubkey: "peer-seller", LocalBalanceSat: 1_000_000},
+	}
+	guaranteedLot := func(jobID int64, channelID uint64, age time.Duration, sentSat int64) rebalanceAttributionLot {
+		lot := stockGateLot(jobID, channelID, now.Add(-age), sentSat)
+		lot.TriggerReason = rebalanceGuaranteedReason
+		return lot
+	}
+	// Channel 1: three guaranteed lots, almost nothing sold. Channel 2: three
+	// guaranteed lots, and the peer sells more than that every two days.
+	lots := []rebalanceAttributionLot{
+		guaranteedLot(1, 1, 30*time.Hour, 1_000_000),
+		guaranteedLot(2, 1, 20*time.Hour, 1_000_000),
+		guaranteedLot(3, 1, 10*time.Hour, 1_000_000),
+		guaranteedLot(4, 2, 30*time.Hour, 1_000_000),
+		guaranteedLot(5, 2, 20*time.Hour, 1_000_000),
+		guaranteedLot(6, 2, 10*time.Hour, 1_000_000),
+	}
+	forwards := []rebalanceAttributionForward{
+		{ID: 1, TargetChannelID: 1, OccurredAt: now.Add(-5 * time.Hour), AmountSat: 300_000, FeeMsat: 1},
+		{ID: 2, TargetChannelID: 2, OccurredAt: now.Add(-18 * time.Hour), AmountSat: 1_500_000, FeeMsat: 1},
+		{ID: 3, TargetChannelID: 2, OccurredAt: now.Add(-4 * time.Hour), AmountSat: 1_300_000, FeeMsat: 1},
+	}
+	levels := buildSovereignStockLevels(lots, forwards, channels, cfg, now)
+	if levels[1].UnsoldLots < sovereignStockGateMinLots || levels[1].UnsoldSat != 2_700_000 {
+		t.Fatalf("lots of the guaranteed slot must count as stock: %+v", levels[1])
+	}
+	targets := []RebalanceChannel{
+		{ChannelID: 1, CapacitySat: 10_000_000},
+		{ChannelID: 2, CapacitySat: 10_000_000},
+	}
+	kept, skipped := filterGuaranteedStockedTargets(targets, levels, cfg, nil)
+	if skipped != 1 || len(kept) != 1 || kept[0].ChannelID != 2 {
+		t.Fatalf("the idle channel must wait and the seller must stay: kept=%+v skipped=%d", kept, skipped)
+	}
+
+	// The first refills of a guaranteed channel are never held back.
+	first := buildSovereignStockLevels(lots[:1], nil, channels, cfg, now)
+	if kept, skipped := filterGuaranteedStockedTargets(targets[:1], first, cfg, nil); skipped != 0 || len(kept) != 1 {
+		t.Fatalf("a single unsold lot must not pause the slot: skipped=%d", skipped)
+	}
+
+	// Stock gate off or levels unknown: the slot behaves as before.
+	off := cfg
+	off.StockGateEnabled = false
+	if kept, skipped := filterGuaranteedStockedTargets(targets, levels, off, nil); skipped != 0 || len(kept) != 2 {
+		t.Fatalf("with the stock gate off nothing may be dropped: skipped=%d", skipped)
+	}
+	if kept, skipped := filterGuaranteedStockedTargets(targets, nil, cfg, nil); skipped != 0 || len(kept) != 2 {
+		t.Fatalf("unknown levels must not drop a target: skipped=%d", skipped)
+	}
+}

@@ -481,6 +481,7 @@ type AppInspection struct {
 	Status                  string  `json:"status"`
 	CPUPercentRaw           float64 `json:"cpu_percent_raw"`
 	LegacyMigrationRequired bool    `json:"legacy_migration_required,omitempty"`
+	BitcoinMigrationBlocker string  `json:"bitcoin_migration_blocker,omitempty"`
 }
 
 type LoopEnsureParams struct {

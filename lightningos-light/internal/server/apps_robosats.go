@@ -184,6 +184,11 @@ func reconcileRoboSatsCatalogDeclaration(paths robosatsPaths) error {
 	if err := reconcileInstalledCatalogFileIfPresent(paths.CaddyfilePath, robosatsCaddyfileContents()); err != nil {
 		return err
 	}
+	if paths.TLSDir != "" {
+		if err := ensureRoboSatsUpstreamCert(paths); err != nil {
+			return err
+		}
+	}
 	return reconcileInstalledCatalogFile(paths.ComposePath, robosatsComposeContents(paths))
 }
 
@@ -218,6 +223,9 @@ func ensureRobosatsProxyAssets(paths robosatsPaths) error {
 	if err := ensureRobosatsProxyCert(paths); err != nil {
 		return err
 	}
+	if err := ensureRoboSatsUpstreamCert(paths); err != nil {
+		return err
+	}
 	if _, err := ensureFileWithChange(paths.CaddyfilePath, robosatsCaddyfileContents()); err != nil {
 		return err
 	}
@@ -228,12 +236,20 @@ func ensureRobosatsProxyAssets(paths robosatsPaths) error {
 // Caddy proxy. It is a LAN gateway accessed by IP, so the browser shows the same
 // trust warning as the LightningOS UI on :8443 — no CA is involved.
 func ensureRobosatsProxyCert(paths robosatsPaths) error {
-	crtPath := filepath.Join(paths.TLSDir, "server.crt")
-	keyPath := filepath.Join(paths.TLSDir, "server.key")
+	return ensureRoboSatsCert(paths.TLSDir, "lightningos-robosats", "localhost", []net.IP{net.IPv4(127, 0, 0, 1)})
+}
+
+func ensureRoboSatsUpstreamCert(paths robosatsPaths) error {
+	return ensureRoboSatsCert(filepath.Join(paths.TLSDir, appmanifest.RoboSatsUpstreamTLSDir), "lightningos-robosats-upstream", "robosats", nil)
+}
+
+func ensureRoboSatsCert(dir, commonName, dnsName string, addresses []net.IP) error {
+	crtPath := filepath.Join(dir, "server.crt")
+	keyPath := filepath.Join(dir, "server.key")
 	if fileExists(crtPath) && fileExists(keyPath) {
 		return nil
 	}
-	if err := os.MkdirAll(paths.TLSDir, 0750); err != nil {
+	if err := os.MkdirAll(dir, 0750); err != nil {
 		return fmt.Errorf("failed to create robosats tls directory: %w", err)
 	}
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -246,14 +262,14 @@ func ensureRobosatsProxyCert(paths robosatsPaths) error {
 	}
 	tmpl := x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "lightningos-robosats"},
+		Subject:               pkix.Name{CommonName: commonName},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
-		DNSNames:              []string{"localhost"},
-		IPAddresses:           []net.IP{net.IPv4(127, 0, 0, 1)},
+		DNSNames:              []string{dnsName},
+		IPAddresses:           addresses,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &priv.PublicKey, priv)
 	if err != nil {

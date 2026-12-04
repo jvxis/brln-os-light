@@ -63,6 +63,15 @@ type sovereignStockChannel struct {
 	Active          bool
 }
 
+// stockGateCountsLot reports whether a lot is paid stock for the gate: bought
+// by the sovereign scheduler or by the guaranteed slot. Both are automatic
+// purchases out of the same daily budget, and until 0.5.61 the lots of the
+// guaranteed slot were invisible here, so the scheduler could buy on top of
+// them. Lots the operator bought by hand stay out, as before.
+func stockGateCountsLot(lot rebalanceAttributionLot) bool {
+	return lot.TriggerReason == rebalanceSovereignReason || lot.TriggerReason == rebalanceGuaranteedReason
+}
+
 // sovereignStockGateWindow: how far back paid lots count as stock. Demand
 // (sales per day) keeps the inventory window so cover_days means what the
 // label says.
@@ -144,7 +153,7 @@ func buildSovereignStockLevels(lots []rebalanceAttributionLot, forwards []rebala
 		return peers[peer]
 	}
 	for _, lot := range validLots {
-		if lot.JobID <= 0 || lot.SentSat <= 0 || !lot.CompletedAt.After(stockSince) || lot.TriggerReason != rebalanceSovereignReason {
+		if lot.JobID <= 0 || lot.SentSat <= 0 || !lot.CompletedAt.After(stockSince) || !stockGateCountsLot(lot) {
 			continue
 		}
 		stock := stockOf(lot.TargetChannelID)

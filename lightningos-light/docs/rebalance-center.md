@@ -148,6 +148,18 @@ Sovereign, no máximo um canal marcado e abaixo do alvo é enfileirado. Canais
 críticos (`outbound < 1,5%`) vêm antes dos altos (`outbound < 5%`); dentro da
 mesma faixa vence o que está há mais tempo sem job automático.
 
+Desde a 0.5.61, com o stock gate ligado, a vaga espera a venda como o Sovereign
+(`guaranteed_stock_gate`): quando o estoque pago e ainda não vendido do peer
+cobre o estoque permitido (`stock_gate_min_stock_pct` ou
+`stock_gate_cover_days` das vendas do próprio peer), o canal é pulado e a vaga
+segue para o próximo da fila. Os dois primeiros lotes nunca são segurados, e um
+canal que vende continua sendo abastecido, porque o estoque permitido acompanha
+a venda dele. Antes, a vaga olhava só a distância até o alvo: um canal sem
+venda recebia um lote por scan até o alvo e consumia o orçamento diário dos
+canais que estavam vendendo. Os lotes comprados pela vaga também passaram a
+contar como estoque para o stock gate do Sovereign; antes eram invisíveis para
+ele. Com o stock gate desligado nada muda.
+
 Essa fila ignora score e filtros econômicos/históricos, mas continua sujeita
 ao budget automático, fee cap, canal ocupado, déficit/mínimo executável e
 viabilidade operacional de sources/rota. Desde a 0.5.54 ela também respeita o
@@ -162,6 +174,15 @@ job bem-sucedido limpar o estado. Antes disso, um canal sem rota nenhuma era
 re-enfileirado a cada scan (≈ 90 jobs falhos/dia ocupando um worker). O ID também é exposto como
 `channel_id_str` para não perder precisão no JavaScript e manter separados
 canais paralelos do mesmo peer.
+
+Desde a 0.5.61 a vaga também pula o canal que o próprio job recusaria
+(`guaranteed_target_not_eligible`): canal inativo, déficit dentro da banda
+morta ou fee de saída que não está acima da fee do peer. A lista da vaga usava
+só a elegibilidade manual, que compara o orçamento de fee com o custo do peer;
+o job automático exige fee de saída estritamente maior que a do peer. Um canal
+com as duas fees iguais passava na primeira e caía na segunda: ocupava a vaga
+em todo scan e o job terminava na hora como `target not eligible`. Agora a vaga
+segue para o próximo canal da fila.
 
 Implementado em três gates ([rebalance_service.go:2710](../internal/server/rebalance_service.go#L2710),
 [rebalance_service.go:2627](../internal/server/rebalance_service.go#L2627),
@@ -282,6 +303,13 @@ slots = max(1, max_jobs × pct / 100)
 keep_top = max_jobs − slots         // mantém deterministically
 explore = slots                      // random do tail
 ```
+
+Alvos com outbound quase zerado (urgentes) ficam nas posições determinísticas,
+à frente do sorteio. Desde a 0.5.61 isso não vale para o alvo retido para a
+segunda chance (barrado na guarda de retorno com custo apenas presumido): ele
+só roda com a vaga de exploração, então vai para o grupo sorteado mesmo
+quando está drenado. Antes, um canal retido com menos de 5% de outbound nunca
+era sorteado e aparecia como `roi_guardrail` em todo scan.
 
 ### 6.4 M3 — scarcity bypass
 

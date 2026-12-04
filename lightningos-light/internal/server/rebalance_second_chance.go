@@ -81,6 +81,45 @@ func sovereignSecondChanceAmountSat(cfg RebalanceConfig, amountSat int64) int64 
 	return amountSat
 }
 
+// sovereignSecondChanceTargetsLast moves the targets held for the second
+// chance behind every target that can run on its own merit, keeping the order
+// inside each group, and reports how many it moved. Cooldown probes keep the
+// head.
+//
+// The exploration draw only reaches the candidates after the deterministic
+// positions, and those positions cover the whole urgent prefix. A held target
+// with almost no outbound is urgent, so it sat inside that prefix: never
+// drawn, and skipped at roi_guardrail on every scan. The drained channel is
+// the one the second chance exists for. A held target gains nothing from a
+// deterministic position anyway, because it runs only with the slot.
+func sovereignSecondChanceTargetsLast(candidates []rebalanceTarget, probeCount int) ([]rebalanceTarget, int) {
+	if probeCount < 0 || probeCount > len(candidates) {
+		return candidates, 0
+	}
+	held := 0
+	for _, candidate := range candidates[probeCount:] {
+		if candidate.SecondChanceOnly {
+			held++
+		}
+	}
+	if held == 0 {
+		return candidates, 0
+	}
+	out := make([]rebalanceTarget, 0, len(candidates))
+	out = append(out, candidates[:probeCount]...)
+	for _, candidate := range candidates[probeCount:] {
+		if !candidate.SecondChanceOnly {
+			out = append(out, candidate)
+		}
+	}
+	for _, candidate := range candidates[probeCount:] {
+		if candidate.SecondChanceOnly {
+			out = append(out, candidate)
+		}
+	}
+	return out, held
+}
+
 // withoutSecondChanceOnlyTargets drops the targets held for the exploration
 // draw, for consumers that mean "passed the guardrails" by "candidate".
 func withoutSecondChanceOnlyTargets(candidates []rebalanceTarget) []rebalanceTarget {

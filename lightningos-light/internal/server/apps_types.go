@@ -45,6 +45,7 @@ type appInfo struct {
 	SecurityNotices         []string          `json:"security_notices,omitempty"`
 	Operation               *appOperationInfo `json:"operation,omitempty"`
 	LegacyMigrationRequired bool              `json:"legacy_migration_required,omitempty"`
+	BitcoinMigrationBlocker string            `json:"bitcoin_migration_blocker,omitempty"`
 	AvailableVersion        string            `json:"available_version,omitempty"`
 	InstalledVersion        string            `json:"installed_version,omitempty"`
 	UpdateAvailable         bool              `json:"update_available,omitempty"`

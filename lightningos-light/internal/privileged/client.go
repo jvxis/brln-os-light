@@ -1429,27 +1429,32 @@ func (client *Client) ResetAppAdmin(ctx context.Context, appID string, dryRun bo
 }
 
 func (client *Client) InspectApp(ctx context.Context, appID string) (string, float64, bool, error) {
+	result, err := client.InspectAppDetails(ctx, appID)
+	return result.Status, result.CPUPercentRaw, result.LegacyMigrationRequired, err
+}
+
+func (client *Client) InspectAppDetails(ctx context.Context, appID string) (AppInspection, error) {
 	response, err := client.call(ctx, OperationAppInspect, AppInspectParams{AppID: appID}, false)
 	if err != nil {
 		if client != nil && client.mode == ModeShadow && client.logger != nil {
 			client.logger.Printf("privileged broker shadow inspection rejected app.compose.inspect: %v", err)
 		}
-		return "", 0, false, err
+		return AppInspection{}, err
 	}
 	var result AppInspection
 	if err := decodeStrict(response.Result, &result); err != nil {
-		return "", 0, false, errors.New("invalid broker app inspection response")
+		return AppInspection{}, errors.New("invalid broker app inspection response")
 	}
 	if result.Status != "running" && result.Status != "stopped" {
-		return "", 0, false, errors.New("invalid broker app inspection status")
+		return AppInspection{}, errors.New("invalid broker app inspection status")
 	}
 	if result.CPUPercentRaw < 0 {
-		return "", 0, false, errors.New("invalid broker app CPU percentage")
+		return AppInspection{}, errors.New("invalid broker app CPU percentage")
 	}
 	if client.mode == ModeShadow && client.logger != nil {
 		client.logger.Printf("privileged broker shadow inspection accepted app.compose.inspect for %s", appID)
 	}
-	return result.Status, result.CPUPercentRaw, result.LegacyMigrationRequired, nil
+	return result, nil
 }
 
 func (client *Client) AppLogs(ctx context.Context, appID string, lines int, since string) ([]string, string, error) {

@@ -1784,6 +1784,42 @@ html[data-visual-theme="kernel"] .btn-secondary {
   height: 1px;
 }
 
+.christmas-tree {
+  margin-inline-start: 0.35em;
+  font-size: 0.9em;
+}
+
+.christmas-ornaments {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 1.15rem;
+  letter-spacing: normal;
+  line-height: 1;
+}
+
+.christmas-lights {
+  width: 1.55rem;
+  height: 0.85rem;
+  border-bottom: 1px solid currentColor;
+  border-radius: 0 0 50% 50%;
+  position: relative;
+  color: #778275;
+}
+
+.christmas-lights::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0.1rem;
+  bottom: 0;
+  width: 0.3rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background: #e06557;
+  box-shadow: 0.52rem 0.18rem #e6ad39, 1.04rem 0 #4fa787;
+}
+
 .bitcoin-date-badge {
   --bitcoin-date-aura-primary: var(--color-brass);
   --bitcoin-date-aura-secondary: var(--color-ember);

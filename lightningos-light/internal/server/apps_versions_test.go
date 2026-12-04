@@ -64,7 +64,7 @@ func TestCatalogImageVersionTracksPinnedProductTag(t *testing.T) {
 	if got := catalogImageVersion(appmanifest.BarkWalletWebImage); got != "0.7.2" {
 		t.Fatalf("unexpected Bark Wallet catalog version: %q", got)
 	}
-	if got := catalogImageVersion(appmanifest.RoboSatsImage); got != "v0.8.4-alpha" {
+	if got := catalogImageVersion(appmanifest.RoboSatsImage); got != "v0.8.8-alpha" {
 		t.Fatalf("unexpected RoboSats catalog version: %q", got)
 	}
 	if got := catalogImageVersion("registry.example:5000/app"); got != "" {

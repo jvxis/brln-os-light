@@ -2879,6 +2879,29 @@ func orderGuaranteedRebalanceTargets(channels []RebalanceChannel, lastGuaranteed
 
 const guaranteedStructuralCooldownReason = "guaranteed_structural_cooldown"
 
+const guaranteedTargetNotEligibleReason = "guaranteed_target_not_eligible"
+
+// filterGuaranteedRunnableTargets drops guaranteed targets the job itself
+// would refuse. The pool is built from EligibleAsManualTarget, which compares
+// the fee budget with the peer cost; the job re-checks an automatic target
+// with rebalanceTargetEligibleForJob, which wants our fee strictly above the
+// peer's. A channel that passes the first and fails the second took the slot
+// on every scan and its job ended at once as "target not eligible". Asking
+// the job's own question here leaves the slot to the next target. Returns the
+// targets still eligible and how many were dropped.
+func filterGuaranteedRunnableTargets(targets []RebalanceChannel, cfg RebalanceConfig) ([]RebalanceChannel, int) {
+	kept := make([]RebalanceChannel, 0, len(targets))
+	skipped := 0
+	for _, target := range targets {
+		if !rebalanceTargetEligibleForJob(target, cfg, target.TargetAmountSat, false) {
+			skipped++
+			continue
+		}
+		kept = append(kept, target)
+	}
+	return kept, skipped
+}
+
 // filterGuaranteedRebalanceTargets drops guaranteed targets that are inside
 // the same structural cooldown the sovereign scheduler applies: a job that
 // ended as "all sources failed" after exhausting the source pool means no
@@ -2903,14 +2926,52 @@ func filterGuaranteedRebalanceTargets(targets []RebalanceChannel, cooldowns map[
 	return kept, skipped
 }
 
+const guaranteedStockGateReason = "guaranteed_stock_gate"
+
+// filterGuaranteedStockedTargets drops guaranteed targets whose paid stock has
+// not sold yet, with the same stock gate the sovereign scheduler applies. The
+// slot looked only at the distance to the target balance, so a channel that
+// did not sell kept receiving one lot per scan until it reached the target,
+// and those lots took the daily budget from the channels that were selling. A
+// guaranteed channel that sells is not affected: its allowed stock follows
+// its own sales. With the stock gate off, or the levels unknown, nothing is
+// dropped. Returns the targets still eligible and how many were dropped.
+func filterGuaranteedStockedTargets(targets []RebalanceChannel, levels map[uint64]sovereignStockLevel, cfg RebalanceConfig, settings map[uint64]channelSetting) ([]RebalanceChannel, int) {
+	if len(targets) == 0 || len(levels) == 0 {
+		return targets, 0
+	}
+	kept := make([]RebalanceChannel, 0, len(targets))
+	skipped := 0
+	for _, target := range targets {
+		targetCfg := effectiveConfigForTarget(cfg, settings[target.ChannelID])
+		if sovereignStockGateBlocks(levels[target.ChannelID], target.CapacitySat, targetCfg) {
+			skipped++
+			continue
+		}
+		kept = append(kept, target)
+	}
+	return kept, skipped
+}
+
 // queueGuaranteedRebalanceSlot reserves at most one automatic job for the
 // operator-selected pool before either scheduler evaluates its normal plan.
 // It intentionally bypasses score/history/economic filters, while retaining
-// the manual-target safety checks, channel-busy guard, fee cap, auto budget
-// and the structural (no-route) cooldown shared with the sovereign scheduler.
+// the manual-target safety checks, channel-busy guard, fee cap, auto budget,
+// the structural (no-route) cooldown and the stock gate shared with the
+// sovereign scheduler.
 func (s *RebalanceService) queueGuaranteedRebalanceSlot(ctx context.Context, cfg RebalanceConfig, channels []RebalanceChannel, settings map[uint64]channelSetting, lastAutoByTarget map[uint64]time.Time, lastGuaranteedByTarget map[uint64]time.Time, scanAt time.Time) guaranteedRebalanceSlotResult {
 	result := guaranteedRebalanceSlotResult{}
 	targets := orderGuaranteedRebalanceTargets(channels, lastGuaranteedByTarget)
+	if len(targets) == 0 {
+		return result
+	}
+	targets, notRunnable := filterGuaranteedRunnableTargets(targets, cfg)
+	if notRunnable > 0 {
+		result.SkipReason = guaranteedTargetNotEligibleReason
+		if s.logger != nil {
+			s.logger.Printf("rebalance guaranteed slot: %d target(s) skipped, the job would refuse them as not eligible", notRunnable)
+		}
+	}
 	if len(targets) == 0 {
 		return result
 	}
@@ -2928,6 +2989,23 @@ func (s *RebalanceService) queueGuaranteedRebalanceSlot(ctx context.Context, cfg
 	}
 	if len(targets) == 0 {
 		return result
+	}
+	if cfg.StockGateEnabled {
+		stockIDs := make([]uint64, 0, len(targets))
+		for _, target := range targets {
+			stockIDs = append(stockIDs, target.ChannelID)
+		}
+		stocked := 0
+		targets, stocked = filterGuaranteedStockedTargets(targets, s.loadSovereignStockLevels(ctx, cfg, channels, stockIDs, scanAt), cfg, settings)
+		if stocked > 0 {
+			result.SkipReason = guaranteedStockGateReason
+			if s.logger != nil {
+				s.logger.Printf("rebalance guaranteed slot: %d target(s) skipped, paid stock not sold yet", stocked)
+			}
+		}
+		if len(targets) == 0 {
+			return result
+		}
 	}
 
 	budget, spentAuto, _, spentTotal := s.getDailyBudget(ctx)
@@ -12123,6 +12201,10 @@ func injectSovereignExplorationSlots(candidates []rebalanceTarget, maxJobs int, 
 		// Need at least 2 non-probes so one can stay "top" and one can explore.
 		return candidates
 	}
+	// Targets held for the second chance go behind the ones that can run on
+	// their own merit, so the draw below can reach them.
+	candidates, heldCount := sovereignSecondChanceTargetsLast(candidates, probeCount)
+	runnableEnd := len(candidates) - heldCount
 	// Default burnoutFn to "never burned" when caller passes nil (e.g. unit
 	// tests that exercise the pure ranking logic).
 	if burnoutFn == nil {
@@ -12164,11 +12246,16 @@ func injectSovereignExplorationSlots(candidates []rebalanceTarget, maxJobs int, 
 	// configured deterministic positions and draw the exploration slot from the
 	// remaining urgent tail instead.
 	urgentEnd := probeCount
-	for urgentEnd < len(candidates) && sovereignOutboundUrgency(candidates[urgentEnd].Channel) > sovereignOutboundUrgencyNormal {
+	for urgentEnd < runnableEnd && sovereignOutboundUrgency(candidates[urgentEnd].Channel) > sovereignOutboundUrgencyNormal {
 		urgentEnd++
 	}
 	if urgentEnd < len(candidates) && keepTop < urgentEnd {
 		keepTop = urgentEnd
+	}
+	// A held target cannot use a deterministic position: it runs only with
+	// the slot. Keep every one of them in the draw pool.
+	if heldCount > 0 && keepTop > runnableEnd {
+		keepTop = runnableEnd
 	}
 	if keepTop >= len(candidates) {
 		return candidates
@@ -12980,7 +13067,9 @@ func buildScanDetail(reasons map[string]int, remaining int64, candidates int, qu
 	}
 	ordered := []reasonEntry{
 		{key: "guaranteed_slot_queued", label: "guaranteed slot queued"},
+		{key: guaranteedStockGateReason, label: "guaranteed target waiting for its paid stock to sell"},
 		{key: guaranteedStructuralCooldownReason, label: "guaranteed target in structural cooldown"},
+		{key: guaranteedTargetNotEligibleReason, label: "guaranteed target not eligible"},
 		{key: "channel_busy", label: "channel busy"},
 		{key: "target_already_balanced", label: "target already balanced"},
 		{key: "recently_attempted", label: "recently attempted"},

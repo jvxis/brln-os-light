@@ -1,7 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -213,8 +216,7 @@ func TestRobosatsComposeContentsUsesPinnedTorImageAndVolumes(t *testing.T) {
 	})
 
 	checks := []string{
-		// Pinned to the self-hosted-working release, not :latest (v0.8.5 regressed).
-		"image: recksato/robosats-client:v0.8.4-alpha",
+		"image: recksato/robosats-client:v0.8.8-alpha",
 		"image: osminogin/tor-simple:0.4.9.5",
 		"- tor-data:/var/lib/tor",
 		"- tor-log:/var/log/tor",
@@ -222,7 +224,10 @@ func TestRobosatsComposeContentsUsesPinnedTorImageAndVolumes(t *testing.T) {
 		// The client is no longer published directly; the TLS/HTTP2 proxy fronts it.
 		"image: caddy:2.8-alpine",
 		"- /tmp/robosats/Caddyfile:/etc/caddy/Caddyfile:ro",
-		"- /tmp/robosats/tls:/etc/caddy/tls:ro",
+		filepath.Join("/tmp/robosats/tls", appmanifest.RoboSatsUpstreamTLSDir) + ":/etc/nginx/ssl:ro",
+		":/etc/caddy/tls/server.crt:ro",
+		":/etc/caddy/tls/server.key:ro",
+		":/etc/caddy/upstream.crt:ro",
 		"volumes:\n  robosats-data:\n  tor-data:\n  tor-log:\n  caddy-data:\n  caddy-config:\n",
 	}
 	for _, want := range checks {
@@ -233,6 +238,10 @@ func TestRobosatsComposeContentsUsesPinnedTorImageAndVolumes(t *testing.T) {
 	if strings.Count(got, `- "12596:12596"`) != 1 {
 		t.Fatalf("expected exactly one published port (the proxy), got:\n%s", got)
 	}
+	client := strings.Split(strings.Split(got, "  robosats:\n")[1], "  proxy:\n")[0]
+	if strings.Contains(client, "server.key") || strings.Contains(client, "/etc/caddy/tls") {
+		t.Fatal("client gained access to the browser-facing TLS key")
+	}
 }
 
 func TestRobosatsCaddyfileServesTLSAndReverseProxies(t *testing.T) {
@@ -240,7 +249,9 @@ func TestRobosatsCaddyfileServesTLSAndReverseProxies(t *testing.T) {
 	checks := []string{
 		"https://:12596",
 		"tls /etc/caddy/tls/server.crt /etc/caddy/tls/server.key",
-		"reverse_proxy robosats:12596",
+		"reverse_proxy https://robosats:12596",
+		"tls_server_name robosats",
+		"tls_trust_pool file /etc/caddy/upstream.crt",
 		// Dead coordinators must fail fast instead of hanging Tor for ~15s.
 		"response_header_timeout 8s",
 	}
@@ -248,6 +259,57 @@ func TestRobosatsCaddyfileServesTLSAndReverseProxies(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("Caddyfile missing %q\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, "tls_insecure_skip_verify") {
+		t.Fatal("Caddy must verify the local upstream certificate")
+	}
+}
+
+func TestRoboSatsCatalogUpgradePreservesBrowserTLSAndTrustsDedicatedUpstream(t *testing.T) {
+	root := t.TempDir()
+	paths := robosatsPaths{
+		Root: root, TLSDir: filepath.Join(root, "tls"),
+		ComposePath: filepath.Join(root, "docker-compose.yaml"), CaddyfilePath: filepath.Join(root, "Caddyfile"),
+	}
+	if err := ensureRobosatsProxyCert(paths); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	certPath, keyPath := filepath.Join(paths.TLSDir, "server.crt"), filepath.Join(paths.TLSDir, "server.key")
+	oldCert, oldKey := read(certPath), read(keyPath)
+	mustWriteServerTestFile(t, paths.ComposePath, "services: {} # old catalog\n", 0640)
+	if err := prepareRoboSatsCatalogAssets(paths); err != nil {
+		t.Fatal(err)
+	}
+	upstream := filepath.Join(paths.TLSDir, appmanifest.RoboSatsUpstreamTLSDir)
+	upstreamCert, upstreamKey := read(filepath.Join(upstream, "server.crt")), read(filepath.Join(upstream, "server.key"))
+	if !bytes.Equal(oldCert, read(certPath)) || !bytes.Equal(oldKey, read(keyPath)) || bytes.Equal(oldKey, upstreamKey) {
+		t.Fatal("browser certificate/key changed or browser private key was reused")
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(upstreamCert) {
+		t.Fatal("invalid upstream trust anchor")
+	}
+	block, _ := pem.Decode(upstreamCert)
+	leaf, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: "robosats"}); err != nil {
+		t.Fatalf("self-hosted upstream certificate cannot be verified: %v", err)
+	}
+	if err := prepareRoboSatsCatalogAssets(paths); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(upstreamKey, read(filepath.Join(upstream, "server.key"))) || !strings.Contains(string(read(paths.ComposePath)), appmanifest.RoboSatsImage) {
+		t.Fatal("retry rotated the upstream key or did not reconcile the catalog image")
 	}
 }
 

@@ -186,6 +186,12 @@ func (s *Server) prepareOnchainFinancialIntent(ctx context.Context, id string, p
 	request.Address = strings.TrimSpace(request.Address)
 	request.Label = strings.TrimSpace(request.Label)
 	request.ConfirmPassword = ""
+	if strings.HasPrefix(request.Label, vaultLabel) {
+		v, e := readVault(strings.TrimPrefix(request.Label, vaultLabel))
+		if e != nil || !backupVerified(v) || !request.SweepAll || request.Address != v.Address || request.SatPerVbyte != v.Rate || len(request.Outpoints) != 1 || request.Outpoints[0] != v.Source {
+			return nil, financialIntentBinding{}, errors.New("confirm the external PQSB recovery backup and exact source before preparing the deposit")
+		}
+	}
 	if request.Address == "" || !request.SweepAll && request.AmountSat <= 0 || request.AmountSat > 21_000_000*100_000_000 || request.SatPerVbyte < 0 || request.SatPerVbyte > 21_000_000*100_000_000 || len(request.Label) > 500 {
 		return nil, financialIntentBinding{}, errors.New("invalid on-chain destination, amount, fee rate or label")
 	}

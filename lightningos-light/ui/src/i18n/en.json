@@ -1,4 +1,21 @@
 {
+  "custody": {
+    "title": "PQSB custody",
+    "risk": "Experimental single-use vault. Keep the recovery file and age identity separately. Use the exact prepared deposit once. Replacing it changes the transaction that your backup can spend.",
+    "choose": "Select a vault or a confirmed native UTXO",
+    "working": "Preparing and verifying the signed recovery on this node…",
+    "failed": "Preparation failed. Check the signer installation and retry.",
+    "depositRate": "Deposit fee rate (sat/vB)",
+    "returnRate": "Return fee rate (sat/vB)",
+    "prepare": "Prepare recovery before deposit",
+    "amount": "Vault amount",
+    "fees": "Deposit fee {{fund}} · Fixed return fee {{refund}}",
+    "destination": "Return address",
+    "download": "Download encrypted recovery file",
+    "proofHint": "Open the file with the recovery tool on a separate machine and enter its backup proof.",
+    "proof": "Backup proof",
+    "verify": "Verify backup"
+  },
   "pqsb": {
     "active": "Active",
     "history": "History",

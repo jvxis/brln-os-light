@@ -1625,3 +1625,7 @@ bundle and LightningOS login protection. App lifecycle uses app ID
 ## Disposable regtest PQSB experiment
 
 The authenticated opt-in lab panel exposes `GET /api/onchain/pqsb` (vault list), `POST /api/onchain/pqsb/prepare` (one confirmed source outpoint in `source`), and `POST /api/onchain/pqsb/return` (`source` and fresh `confirm_password`). Each vault exposes its source, deposit and internal return addresses, return fee and available on-chain receipts. Deposits use the existing selected-input wallet send and financial intent. See [lab setup and recovery](../scripts/regtest-lab/PQSB.md).
+
+## Opt-in mainnet PQSB custody
+
+All routes under `/api/onchain/pqsb-custody` require a login-protected node and operator configuration. The inventory GET returns public receipts, chain status and the active preparation. POST `/prepare` takes `source`, `sat_per_vbyte`, `return_sat_per_vbyte` and a fresh `confirm_password`; HTTP 202 means signing is running. GET `/{source}/backup` downloads an age ciphertext. POST `/{source}/verify` checks the decrypted archive's `proof`. The wallet send uses one selected input, a sweep, and the `pqsb-v1:{source}` label with the normal financial intent. POST `/{source}/return` requires fresh `confirm_password` and publishes only the pre-signed return. See [mainnet installation and independent recovery](PQSB_MAINNET.md).

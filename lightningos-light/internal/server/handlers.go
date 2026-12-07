@@ -5306,6 +5306,14 @@ func (s *Server) handleWalletSend(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 
+	if err := validateCustodySend(r, req); err != nil {
+		if errors.Is(err, errCustodyApproval) {
+			writeError(w, http.StatusPreconditionRequired, err.Error())
+			return
+		}
+		writeError(w, 409, err.Error())
+		return
+	}
 	destinationClassification, _ := s.classifyOnchainDestination(ctx, address)
 	// Being listed by WalletKit does not prove private-key control (imported
 	// and watch-only accounts are included). Every manual send spends funds or

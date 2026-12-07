@@ -29,6 +29,7 @@ func (s *Server) routes() http.Handler {
 	r.Use(s.financialIntentMiddleware)
 
 	s.registerPQSBLab(r)
+	s.custodyRoutes(r)
 	r.Get("/api/auth/state", s.auth.HandleState)
 	r.Post("/api/auth/setup", s.auth.HandleSetup)
 	r.Post("/api/auth/login", s.auth.HandleLogin)

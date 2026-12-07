@@ -1,4 +1,21 @@
 {
+  "custody": {
+    "title": "Custódia PQSB",
+    "risk": "Cofre experimental de uso único. Guarde o arquivo de recuperação e a identidade age separadamente. Faça o depósito preparado uma única vez. Substituí-lo muda a transação que o backup consegue gastar.",
+    "choose": "Selecione um cofre ou uma UTXO nativa confirmada",
+    "working": "Preparando e verificando a devolução assinada neste nó…",
+    "failed": "A preparação falhou. Confira a instalação do assinador e tente novamente.",
+    "depositRate": "Taxa de depósito (sat/vB)",
+    "returnRate": "Taxa de devolução (sat/vB)",
+    "prepare": "Preparar recuperação antes do depósito",
+    "amount": "Valor do cofre",
+    "fees": "Taxa do depósito {{fund}} · Taxa fixa da devolução {{refund}}",
+    "destination": "Endereço de devolução",
+    "download": "Baixar recuperação criptografada",
+    "proofHint": "Abra o arquivo com a ferramenta de recuperação em outro computador e informe a prova de leitura.",
+    "proof": "Prova de leitura",
+    "verify": "Verificar backup"
+  },
   "pqsb": {
     "active": "Ativos",
     "history": "Histórico",

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"lightningos-light/internal/lndclient"
@@ -87,7 +88,12 @@ func (s *Server) executeFinancialOnchainIntent(ctx context.Context, r *http.Requ
 		return "", errors.New("financial dispatch could not be committed; native send was not submitted")
 	}
 	ops := s.financialNativeOperations()
-	txid, err := ops.sendOnchain(ctx, lndclient.SendCoinsParams{Address: request.Address, AmountSat: request.AmountSat, SatPerVbyte: request.SatPerVbyte, SendAll: request.SweepAll, Outpoints: request.Outpoints, Label: binding.NativeLabel})
+	var txid string
+	if strings.HasPrefix(request.Label, vaultLabel) {
+		txid, err = s.vaultFunding(ctx, request, binding)
+	} else {
+		txid, err = ops.sendOnchain(ctx, lndclient.SendCoinsParams{Address: request.Address, AmountSat: request.AmountSat, SatPerVbyte: request.SatPerVbyte, SendAll: request.SweepAll, Outpoints: request.Outpoints, Label: binding.NativeLabel})
+	}
 	if err != nil {
 		return "", err
 	}

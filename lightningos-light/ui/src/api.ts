@@ -540,6 +540,19 @@ export type WalletPaymentDetail = {
 export const getWalletPaymentDetail = (paymentHash: string): Promise<WalletPaymentDetail> =>
   request(`/api/wallet/payments/${encodeURIComponent(paymentHash)}`)
 export const getWalletAddress = () => request('/api/wallet/address', { method: 'POST' })
+export type CustodyInventory = {
+  vaults: {source:string; funding_txid:string; address:string; return_address:string; amount_sat:number; return_fee_sat:number; funding_fee_sat:number; sat_per_vbyte:number; verified:boolean; funded:boolean; confirmations:number; returned:boolean; return_pending:boolean}[]
+  preparing: string; failed: string
+}
+const custody = '/api/onchain/pqsb-custody'
+export const getCustodyVaults = (): Promise<CustodyInventory> => request(custody)
+export const prepareCustodyVault = (source:string, sat_per_vbyte:number, return_sat_per_vbyte:number, confirm_password:string) =>
+  requestRaw(custody+'/prepare', {method:'POST', body:JSON.stringify({source,sat_per_vbyte,return_sat_per_vbyte,confirm_password})})
+export const verifyCustodyBackup = (source:string, proof:string) =>
+  requestRaw(custody+'/'+encodeURIComponent(source)+'/verify', {method:'POST',body:JSON.stringify({proof})})
+export const returnCustodyVault = (source:string, confirm_password:string) =>
+  requestRaw(custody+'/'+encodeURIComponent(source)+'/return', {method:'POST',body:JSON.stringify({confirm_password})})
+
 export type PqsbVault = {
   source: string; address: string; return_address: string; return_fee_sat: number
   txid?: string; vout?: number; amount_sat?: number; confirmations?: number

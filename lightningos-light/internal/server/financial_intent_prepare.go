@@ -48,6 +48,7 @@ type financialIntentSummary struct {
 }
 
 type financialIntentBinding struct {
+	VaultFundingID    string                           `json:"vault_funding_txid,omitempty"`
 	Kind              string                           `json:"kind"`
 	Summary           financialIntentSummary           `json:"summary"`
 	Inputs            []lndclient.FinancialIntentInput `json:"inputs,omitempty"`
@@ -186,11 +187,13 @@ func (s *Server) prepareOnchainFinancialIntent(ctx context.Context, id string, p
 	request.Address = strings.TrimSpace(request.Address)
 	request.Label = strings.TrimSpace(request.Label)
 	request.ConfirmPassword = ""
+	var vaultFundingID string
 	if strings.HasPrefix(request.Label, vaultLabel) {
 		v, e := readVault(strings.TrimPrefix(request.Label, vaultLabel))
 		if e != nil || !backupVerified(v) || !request.SweepAll || request.Address != v.Address || request.SatPerVbyte != v.Rate || len(request.Outpoints) != 1 || request.Outpoints[0] != v.Source {
 			return nil, financialIntentBinding{}, errors.New("confirm the external PQSB recovery backup and exact source before preparing the deposit")
 		}
+		vaultFundingID = v.FundingID
 	}
 	if request.Address == "" || !request.SweepAll && request.AmountSat <= 0 || request.AmountSat > 21_000_000*100_000_000 || request.SatPerVbyte < 0 || request.SatPerVbyte > 21_000_000*100_000_000 || len(request.Label) > 500 {
 		return nil, financialIntentBinding{}, errors.New("invalid on-chain destination, amount, fee rate or label")
@@ -290,7 +293,7 @@ func (s *Server) prepareOnchainFinancialIntent(ctx context.Context, id string, p
 	if node.GetBlockHeight() > 6 && node.GetBlockHeight() < math.MaxInt32 {
 		start = int32(node.GetBlockHeight()) - 6
 	}
-	binding := financialIntentBinding{Kind: "onchain_send", Summary: summary, Inputs: inputs, NativeLabel: "los-intent:" + id, StartHeight: start, DestinationScript: hex.EncodeToString(destinationScript)}
+	binding := financialIntentBinding{VaultFundingID: vaultFundingID, Kind: "onchain_send", Summary: summary, Inputs: inputs, NativeLabel: "los-intent:" + id, StartHeight: start, DestinationScript: hex.EncodeToString(destinationScript)}
 	normalized, err := json.Marshal(request)
 	return normalized, binding, err
 }

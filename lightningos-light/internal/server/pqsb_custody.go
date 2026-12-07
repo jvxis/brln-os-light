@@ -157,6 +157,7 @@ func verifyVault(v vaultFile, params *chaincfg.Params) (*wire.MsgTx, error) {
 	}
 	return fund, nil
 }
+
 var errCustodyApproval = errors.New("PQSB deposit requires login protection and an approved wallet send")
 
 func validateCustodySend(r *http.Request, req walletSendRequest) error {
@@ -180,7 +181,7 @@ func backupVerified(v vaultFile) bool {
 	digest, err := os.ReadFile(filepath.Join(dirForVault(v.Source), "verified"))
 	return err == nil && len(v.ProofHash) == 64 && string(digest) == v.ProofHash
 }
-func (s *Server) vaultFunding(ctx context.Context, req walletSendRequest, b financialIntentBinding) (string, error) {
+func (s *Server) vaultFunding(ctx context.Context, req walletSendRequest, b financialIntentBinding, beforePublish func() error) (string, error) {
 	params, err := s.vaultNetwork(ctx)
 	if err != nil {
 		return "", err
@@ -189,14 +190,14 @@ func (s *Server) vaultFunding(ctx context.Context, req walletSendRequest, b fina
 	if err != nil {
 		return "", err
 	}
-	if !backupVerified(v) || v.Address != req.Address || !req.SweepAll || len(b.Inputs) != 1 || b.Inputs[0].Outpoint != v.Source || v.Rate != req.SatPerVbyte || v.FundingFee <= 0 || v.FundingFee != b.Inputs[0].AmountSat-v.Amount || b.Summary.MaxFeeSat == nil || v.FundingFee > *b.Summary.MaxFeeSat {
+	if v.FundingID != b.VaultFundingID || !backupVerified(v) || v.Address != req.Address || !req.SweepAll || len(b.Inputs) != 1 || b.Inputs[0].Outpoint != v.Source || v.Rate != req.SatPerVbyte || v.FundingFee <= 0 || v.FundingFee != b.Inputs[0].AmountSat-v.Amount || b.Summary.MaxFeeSat == nil || v.FundingFee > *b.Summary.MaxFeeSat {
 		return "", errors.New("vault backup or approved funding terms do not match")
 	}
 	tx, err := verifyVault(v, params)
 	if err != nil {
 		return "", err
 	}
-	return s.lnd.PublishVaultFunding(ctx, tx, b.Inputs[0], b.NativeLabel)
+	return s.lnd.PublishVaultFunding(ctx, tx, b.Inputs[0], b.NativeLabel, beforePublish)
 }
 func (s *Server) custodyRoutes(r chi.Router) {
 	r.Route("/api/onchain/pqsb-custody", func(r chi.Router) {

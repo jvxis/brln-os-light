@@ -16,7 +16,7 @@ import (
 
 // PublishVaultFunding signs only the native-SegWit skeleton whose txid the
 // already signed recovery spends. WalletKit must never add change or inputs.
-func (c *Client) PublishVaultFunding(ctx context.Context, tx *wire.MsgTx, input FinancialIntentInput, label string) (string, error) {
+func (c *Client) PublishVaultFunding(ctx context.Context, tx *wire.MsgTx, input FinancialIntentInput, label string, beforePublish func() error) (string, error) {
 	if len(tx.TxIn) != 1 || len(tx.TxOut) != 1 || tx.TxIn[0].PreviousOutPoint.String() != input.Outpoint {
 		return "", errors.New("vault funding input changed")
 	}
@@ -59,6 +59,9 @@ func (c *Client) PublishVaultFunding(ctx context.Context, tx *wire.MsgTx, input 
 		return "", err
 	}
 	packet.Inputs[0].WitnessUtxo = wire.NewTxOut(input.AmountSat, pk)
+	// SIGHASH_DEFAULT is only defined for Taproot. Commit to every input and
+	// output explicitly for both supported script types.
+	packet.Inputs[0].SighashType = txscript.SigHashAll
 	var data bytes.Buffer
 	if err = packet.Serialize(&data); err != nil {
 		return "", err
@@ -70,6 +73,14 @@ func (c *Client) PublishVaultFunding(ctx context.Context, tx *wire.MsgTx, input 
 	var signed wire.MsgTx
 	if signed.Deserialize(bytes.NewReader(resp.RawFinalTx)) != nil || signed.TxHash() != tx.TxHash() || len(signed.TxIn[0].Witness) == 0 {
 		return "", errors.New("finalized vault funding differs from recovery commitment")
+	}
+	prev := txscript.NewCannedPrevOutputFetcher(pk, input.AmountSat)
+	engine, err := txscript.NewEngine(pk, &signed, 0, txscript.StandardVerifyFlags, nil, txscript.NewTxSigHashes(&signed, prev), input.AmountSat, prev)
+	if err != nil || engine.Execute() != nil {
+		return "", errors.New("wallet returned an invalid vault funding signature")
+	}
+	if err = beforePublish(); err != nil {
+		return "", err
 	}
 	if err = c.PublishTransaction(ctx, hex.EncodeToString(resp.RawFinalTx), label); err != nil {
 		return "", err

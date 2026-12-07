@@ -22,8 +22,9 @@ def wait_for(fn, seconds=60):
 def verify(identity, source):
     checked_lab()
     api = runpy.run_path('/opt/los-regtest/verify-los.py')['LabAPI']('charlie', 8643)
-    api.login()
     route = '/api/onchain/pqsb-custody'
+    api.call(route, expected=401)
+    api.login()
     pw = Path('/etc/los-regtest/charlie/ui-password').read_text().strip()
     if not source:
         fid = btc('sendtoaddress', (addr := ln('charlie','newaddress','p2wkh')['address']), '0.001', wallet=True)
@@ -31,7 +32,15 @@ def verify(identity, source):
         src_tx = btc('getrawtransaction', fid, 'true')
         source = next(f"{fid}:{v['n']}" for v in src_tx['vout'] if v['scriptPubKey'].get('address') == addr)
         wait_for(lambda: any(u['outpoint']==source for u in api.call('/api/onchain/utxos')['items']))
-        api.call(route+'/prepare',dict(source=source, sat_per_vbyte=2,return_sat_per_vbyte=2,confirm_password=pw),expected=202)
+        prepare = dict(source=source, sat_per_vbyte=2, return_sat_per_vbyte=2)
+        api.call(route+'/prepare', prepare, expected=428)
+        lease = {'outpoints': [source]}
+        api.call('/api/onchain/utxos/lock', lease)
+        try:
+            api.call(route+'/prepare', dict(prepare, confirm_password=pw), expected=409)
+        finally:
+            api.call('/api/onchain/utxos/unlock', lease)
+        api.call(route+'/prepare', dict(prepare, confirm_password=pw), expected=202)
     def record():
         try:
             state = api.call(route)
@@ -47,18 +56,24 @@ def verify(identity, source):
         return next((v for v in state['vaults'] if v['source']==source), None)
     v=wait_for(record, 7200)
     path = route+'/'+source
+    request=dict(address=v['address'],outpoints=[source],sat_per_vbyte=v['sat_per_vbyte'],amount_sat=0,sweep_all=True,label='pqsb-v1:'+source)
     api.call(path+'/verify',{'proof':'0'*48},expected=400)
+    if not v['verified']:
+        api.call('/api/financial/intents', dict(path='/api/wallet/send',method='POST',payload=request), expected=400)
     with tempfile.TemporaryDirectory() as tmp:
         archive=Path(tmp)/'external.age'
         with api.client.open(api.base+path+'/backup') as response:
             archive.write_bytes(response.read())
         assert archive.read_bytes().startswith(b'age-encryption.org/v1\n')
+        broken = Path(tmp)/'truncated.age'
+        broken.write_bytes(archive.read_bytes()[:-16])
+        bad = subprocess.run(['age','-d','-i',str(identity),str(broken)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        assert bad.returncode != 0
         recovered=Path(tmp)/'return.hex'
         out=subprocess.check_output(['python3','/opt/lightningos-pqsb/vault.py','recover','--archive',str(archive),'--identity',str(identity),'--output',str(recovered)])
         receipt=json.loads(out)
         assert receipt['network']=='regtest' and receipt['source']==source
         api.call(path+'/verify',{'proof':receipt['backup_proof']})
-        request=dict(address=v['address'],outpoints=[source],sat_per_vbyte=v['sat_per_vbyte'],amount_sat=0,sweep_all=True,label='pqsb-v1:'+source)
         api.call('/api/wallet/send',request,expected=428)
         txid=api.financial('/api/wallet/send',request)['txid']
         assert txid==receipt['funding_txid']

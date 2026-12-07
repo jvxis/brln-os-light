@@ -2,6 +2,8 @@
 
 The optional signer uses EspressoSystems/PQSB revision `4fac166eaac22ac97fdf49d3242f35451c57f1d9`, SegWit with pins at level 80. This is a classical forgery-work parameter for an exposed signature. The authors describe the implementation as unaudited. See [upstream security assumptions](https://github.com/EspressoSystems/PQSB/blob/4fac166eaac22ac97fdf49d3242f35451c57f1d9/pqai-btc-everything/implementation-app/docs/security.md).
 
+The protection applies while funds are held by the confirmed vault output. The original funding input, the LND return address and any later Lightning channel follow their respective Bitcoin spending rules. A compromised signing node or a lost wallet seed remains a custody risk. Mainnet activation is an operator choice and requires the external recovery setup below.
+
 ## Independent recovery identity
 
 On a separate trusted computer, create an age X25519 identity with `age-keygen -o pqsb-identity.txt`. Keep the private identity offline, with a separate durable copy. Only its public `age1…` recipient goes on the node. Losing both the identity and the node's prepared return can make the coins unrecoverable.

@@ -1,5 +1,13 @@
 {
   "pqsb": {
+    "active": "Ativos",
+    "history": "Histórico",
+    "emptyActive": "Nenhum cofre ativo.",
+    "emptyHistory": "Nenhuma devolução concluída.",
+    "address": "Endereço do cofre",
+    "returnTx": "Transação de devolução",
+    "previous": "Anterior",
+    "next": "Próxima",
     "move": "Mover para cofre PQSB…",
     "funded": "Depósito confirmado",
     "insufficient": "O depósito é pequeno demais para a recuperação.",

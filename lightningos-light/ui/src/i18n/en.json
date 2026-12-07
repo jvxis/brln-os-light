@@ -1,5 +1,13 @@
 {
   "pqsb": {
+    "active": "Active",
+    "history": "History",
+    "emptyActive": "No active vaults.",
+    "emptyHistory": "No completed returns.",
+    "address": "Vault address",
+    "returnTx": "Return transaction",
+    "previous": "Previous",
+    "next": "Next",
     "move": "Move to PQSB vault…",
     "funded": "Deposit confirmed",
     "insufficient": "The deposit is too small for recovery.",

@@ -2,6 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getPqsbVaults, preparePqsbVault, returnPqsbVault, previewOnchainSend, sendOnchain, type PqsbVault } from '../api'
 
+function statusKey(vault: PqsbVault) {
+  if (vault.returned) return 'pqsb.returned'
+  if (vault.return_seen) return 'pqsb.returnPending'
+  if (vault.return_txid) return 'pqsb.signed'
+  if (vault.confirmations) return 'pqsb.funded'
+  return vault.txid ? 'pqsb.pending' : 'pqsb.prepared'
+}
+
 type Coin = { outpoint: string; locked?: boolean; confirmations: number; amount_sat: number }
 
 export default function PqsbLab({ coin, refreshWallet }: { coin?: Coin; refreshWallet: () => void }) {
@@ -13,13 +21,15 @@ export default function PqsbLab({ coin, refreshWallet }: { coin?: Coin; refreshW
   const [returning, setReturning] = useState('')
   const [password, setPassword] = useState('')
   const refresh = useCallback(async () => setVaults(await getPqsbVaults()), [])
-  useEffect(() => { refresh().catch(() => {}) }, [refresh])
+  useEffect(() => {
+    refresh().catch(e => { if (e?.status === 409) setError(e.message) })
+  }, [refresh])
   useEffect(() => { setReview(null) }, [coin?.outpoint])
-  if (!vaults) return null
-  async function act(fn: () => Promise<void>) {
+  if (!vaults) return error ? <p role="alert">{error}</p> : null
+  async function act(fn?: () => Promise<void>) {
     setError('')
     setBusy(true)
-    try { await fn(); await refresh() }
+    try { if (fn) await fn(); await refresh() }
     catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
   }
@@ -46,10 +56,10 @@ export default function PqsbLab({ coin, refreshWallet }: { coin?: Coin; refreshW
       <button className="btn-secondary" disabled={busy} onClick={() => setReview(null)}>{t('common.cancel')}</button>
     </div>}
     {vaults.length > 0 && <details><summary>{t('pqsb.vaults')} ({vaults.length})</summary>
-      <button className="btn-secondary" disabled={busy} onClick={() => act(async () => {})}>{t('pqsb.refresh')}</button>
+      <button className="btn-secondary" disabled={busy} onClick={() => act()}>{t('pqsb.refresh')}</button>
       {vaults.map(v => <div key={v.source} className="space-y-1 border-b py-2">
         <p className="break-all">{v.address}</p>
-        <p>{t(v.returned ? 'pqsb.returned' : v.return_txid ? 'pqsb.returnPending' : v.confirmations ? 'pqsb.funded' : v.txid ? 'pqsb.pending' : 'pqsb.prepared')} {v.amount_sat ? ' · ' + v.amount_sat + ' sats' : ''}</p>
+        <p>{t(statusKey(v))} {v.amount_sat ? ' · ' + v.amount_sat + ' sats' : ''}</p>
         {v.txid && <p className="break-all text-xs">{v.txid}:{v.vout}</p>}
         {v.return_txid && <p className="break-all text-xs">{v.return_txid}</p>}
         {!!v.confirmations && !v.returned && <button className="btn-secondary" disabled={busy} onClick={() => { setReturning(v.source); setPassword('') }}>{t('pqsb.recover')}</button>}
@@ -71,4 +81,3 @@ export default function PqsbLab({ coin, refreshWallet }: { coin?: Coin; refreshW
     {error && <p role="alert" className="text-ember">{error}</p>}
   </section>
 }
-

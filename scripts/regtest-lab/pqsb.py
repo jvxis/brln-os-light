@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 from control import NODES, btc, checked_lab, ln, wait_info
@@ -46,11 +47,13 @@ def replace_file(path, data):
         os.close(fd)
 
 
-def prepare(node, source, folder, backups):
+def check_source(node, source):
     coin = next((u for u in ln(node, 'listunspent')['utxos'] if u['outpoint'] == source), None)
     if not coin or int(coin['confirmations']) < 1 or int(coin['amount_sat']) < 5000:
         raise ValueError('confirmed spendable source required')
-    backup = backups / (folder.name + '.json')
+
+
+def prepare(node, source, folder, backup):
     if not backup.exists():
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             key = Path(tmp) / 'lock.json'
@@ -80,7 +83,7 @@ def state(record, transactions):
 def return_coins(folder, backup, info, scratch):
     signed = folder / 'signed.hex'
     txid, vout = info['txid'], info['vout']
-    if not info['confirmations'] or verified_address(backup) != info['address']:
+    if not info.get('confirmations'):
         raise ValueError('confirmed deposit and matching backup required')
     if not signed.exists():
         if not btc('gettxout', txid, vout):
@@ -100,7 +103,13 @@ def return_coins(folder, backup, info, scratch):
                 raise ValueError('native validation failed')
             replace_file(signed, raw.encode())
     raw = signed.read_text()
-    spend_id = btc('decoderawtransaction', raw)['txid']
+    decoded = btc('decoderawtransaction', raw)
+    inputs, outputs = decoded['vin'], decoded['vout']
+    if (len(inputs) != 1 or len(outputs) != 1 or inputs[0]['txid'] != txid
+            or inputs[0]['vout'] != vout or outputs[0]['scriptPubKey'].get('address') != info['return_address']
+            or Decimal(str(outputs[0]['value'])) * 100000000 != info['amount_sat'] - RETURN_FEE):
+        raise ValueError('signed return differs from the vault record')
+    spend_id = decoded['txid']
     try:
         btc('getrawtransaction', spend_id)
     except RuntimeError:
@@ -116,9 +125,8 @@ def main(node, action, source=''):
     checked_lab()
     wait_info(node)
     scratch = Path('/var/lib/lightningos/pqsb')
-    backups = Path('/var/lib/los-regtest/pqsb-backups') / node
+    root = Path('/var/lib/los-regtest/pqsb-backups') / node
     scratch.mkdir(mode=0o700, exist_ok=True)
-    root = backups
     with (root / '.lock').open('a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX)
         transactions = ln(node, 'listchaintxns')['transactions']
@@ -130,19 +138,25 @@ def main(node, action, source=''):
                 if signed.exists():
                     info['return_txid'] = btc('decoderawtransaction', signed.read_text())['txid']
                     match = next((t for t in transactions if t['tx_hash'] == info['return_txid']), None)
+                    info['return_seen'] = bool(match and int(match['num_confirmations']) >= 0)
                     info['returned'] = bool(match and int(match['num_confirmations']) > 0)
                 items.append(info)
             return items
         if not SOURCE.fullmatch(source):
             raise ValueError('invalid source')
         folder = root / source.replace(':', '-')
-        folder.mkdir(mode=0o700, exist_ok=True)
+        backup = root / (folder.name + '.json')
+        if action == 'prepare':
+            check_source(node, source)
+            folder.mkdir(mode=0o700, exist_ok=True)
         file = folder / 'record.json'
         if not file.exists() and action == 'prepare':
-            prepare(node, source, folder, backups)
+            prepare(node, source, folder, backup)
         info = state(json.loads(file.read_bytes()), transactions)
+        if verified_address(backup) != info['address']:
+            raise ValueError('backup does not match deposit address')
         if action == 'return':
-            info['return_txid'] = return_coins(folder, backups / (folder.name + '.json'), info, scratch)
+            info['return_txid'] = return_coins(folder, backup, info, scratch)
         return info
 
 
@@ -151,4 +165,3 @@ if __name__ == '__main__':
         print(json.dumps(main(*sys.argv[1:])))
     except Exception:
         sys.exit('PQSB laboratory operation failed')
-

@@ -9,6 +9,7 @@
     "refresh": "Refresh",
     "returned": "Returned to wallet",
     "returnPending": "Return submitted",
+    "signed": "Return signed · check or retry submission",
     "pending": "Awaiting confirmation",
     "prepared": "Awaiting deposit",
     "recover": "Return to wallet",

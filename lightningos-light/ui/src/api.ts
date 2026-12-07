@@ -543,7 +543,7 @@ export const getWalletAddress = () => request('/api/wallet/address', { method: '
 export type PqsbVault = {
   source: string; address: string; return_address: string; return_fee_sat: number
   txid?: string; vout?: number; amount_sat?: number; confirmations?: number
-  return_txid?: string; returned?: boolean
+  return_txid?: string; return_seen?: boolean; returned?: boolean
 }
 const pqsbPath = '/api/onchain/pqsb'
 export const getPqsbVaults = (): Promise<PqsbVault[]> => request(pqsbPath)

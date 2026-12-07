@@ -17,6 +17,21 @@ const pqsbReturnScope = "pqsb_lab_return"
 
 var pqsbSource = regexp.MustCompile(`^[0-9a-f]{64}:(0|[1-9][0-9]{0,9})$`)
 
+// The process owns the vault secrets. Only these receipt fields cross the API.
+type pqsbReceipt struct {
+	Source        string  `json:"source"`
+	Address       string  `json:"address"`
+	ReturnAddress string  `json:"return_address"`
+	ReturnFee     int64   `json:"return_fee_sat"`
+	TxID          string  `json:"txid,omitempty"`
+	Vout          *uint32 `json:"vout,omitempty"`
+	Amount        int64   `json:"amount_sat,omitempty"`
+	Confirmations int64   `json:"confirmations,omitempty"`
+	ReturnTxID    string  `json:"return_txid,omitempty"`
+	ReturnSeen    bool    `json:"return_seen,omitempty"`
+	Returned      bool    `json:"returned,omitempty"`
+}
+
 func (s *Server) registerPQSBLab(r chi.Router) {
 	node := os.Getenv("LOS_PQSB_REGTEST_NODE")
 	if node != "alice" && node != "bob" && node != "charlie" {
@@ -63,11 +78,15 @@ func (s *Server) registerPQSBLab(r chi.Router) {
 			ctx, cancel := context.WithTimeout(r.Context(), 110*time.Second)
 			defer cancel()
 			raw, err := exec.CommandContext(ctx, "/usr/bin/python3", args...).Output()
-			if err != nil || !json.Valid(raw) {
+			var receipt any = new(pqsbReceipt)
+			if action == "list" {
+				receipt = new([]pqsbReceipt)
+			}
+			if err != nil || json.Unmarshal(raw, receipt) != nil {
 				writeError(w, 409, "PQSB lab operation unavailable; refresh and check the deposit or backup")
 				return
 			}
-			writeJSON(w, 200, json.RawMessage(raw))
+			writeJSON(w, 200, receipt)
 		}
 	}
 	r.Get("/api/onchain/pqsb", handle("list"))

@@ -1,7 +1,16 @@
 {
   "custody": {
+    "offlineTool": "Download offline recovery tool",
+    "activate": "Activate PQSB vault",
+    "setupHint": "Choose a recovery password of at least 12 characters, different from your panel password. Save it separately from your backup files.",
+    "pass": "Recovery password",
+    "repeat": "Repeat recovery password",
+    "selectFile": "Select the backup you just downloaded",
+    "unlockFailed": "Could not unlock this file. Check the recovery password and file.",
+    "wrongVault": "This file belongs to another vault.",
+    "unsupported": "The bundled signer is unavailable for this platform.",
     "title": "PQSB custody",
-    "risk": "Experimental single-use vault. Keep the recovery file and age identity separately. Use the exact prepared deposit once. Replacing it changes the transaction that your backup can spend.",
+    "risk": "Experimental single-use vault. Store the downloaded file outside the node. Fund the prepared deposit only once.",
     "choose": "Select a vault or a confirmed native UTXO",
     "working": "Preparing and verifying the signed recovery on this node…",
     "failed": "Preparation failed. Check the signer installation and retry.",

@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-ENGINE = Path('/opt/lightningos-pqsb/engine/pqai-btc-everything/implementation-app')
+ENGINE = Path(os.environ.get('LOS_PQSB_ENGINE', '/opt/lightningos-pqsb/engine/pqai-btc-everything/implementation-app'))
 sys.path.insert(0, str(ENGINE))
 from qsb2 import check, p2wsh_pins
 from qsb2.tx import Input, Tx, parse_tx, p2wsh_address, script_of_address
@@ -80,7 +80,7 @@ def validate_recovery(record):
         raise ValueError('recovery witness rejected')
 
 
-def seal(req, recipient, folder, network):
+def seal(req, recipient, folder, network, wrapped_identity=None):
     check.require_verifier()
     txid, vout = req['source'].split(':')
     # Only native witness inputs: the source signature will not change the txid.
@@ -107,12 +107,21 @@ def seal(req, recipient, folder, network):
                       funding_hex=funding_hex, recovery_txid=parse_tx(bytes.fromhex(signed)).txid(),
                       return_hex=signed, lock=json.loads(key.read_bytes()), proof=secrets.token_hex(24))
         validate_recovery(record)
-        ciphertext = subprocess.run(['/usr/bin/age', '-r', recipient], input=json.dumps(record).encode(),
+        encrypt = [os.environ['LOS_PQSB_MANAGER'], 'pqsb-encrypt', recipient] if wrapped_identity else ['/usr/bin/age', '-r', recipient]
+        ciphertext = subprocess.run(encrypt, input=json.dumps(record).encode(),
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout
         # The external packet contains the private lock and the exact signed return.
         # Normal node operations retain only the pre-signed return and public receipt.
-        sync_write(folder / 'recovery.age', ciphertext)
+        if wrapped_identity:
+            import base64
+            packet = {'format': 'los-pqsb-1', 'identity': wrapped_identity,
+                      'archive': base64.b64encode(ciphertext).decode()}
+            sync_write(folder / 'recovery.json', json.dumps(packet).encode())
+        else:
+            sync_write(folder / 'recovery.age', ciphertext)
         local = public(record) | {k: record[k] for k in ('funding_hex', 'return_hex', 'network')}
+        if wrapped_identity:
+            local['backup_format'] = 'los-pqsb-1'
         local['proof_hash'] = hashlib.sha256(record['proof'].encode()).hexdigest()
         index = folder.parent / 'addresses'
         index.mkdir(mode=0o700, exist_ok=True)
@@ -123,11 +132,14 @@ def seal(req, recipient, folder, network):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['prepare', 'inspect', 'recover'])
+    parser.add_argument('action', choices=['prepare', 'inspect', 'recover', 'selftest'])
     parser.add_argument('--archive', type=Path)
     parser.add_argument('--identity', type=Path)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    if args.action == 'selftest':
+        check.require_verifier()
+        return
     if args.action != 'prepare':
         if not args.archive or not args.identity:
             parser.error('recovery requires --archive and --identity')
@@ -145,7 +157,7 @@ def main():
     req = json.load(sys.stdin)
     if not SOURCE.fullmatch(req['source']):
         raise ValueError('invalid outpoint')
-    cfg = read_protected_config()
+    cfg = req.pop('managed_setup') if os.environ.get('LOS_PQSB_MANAGER') else read_protected_config()
     network = cfg.get('network', 'main')
     if network != 'main' and not (network == 'regtest' and
             Path('/etc/los-regtest/LAB_ONLY').read_text().strip() == 'LOS_REGTEST_ONLY'):
@@ -159,7 +171,7 @@ def main():
     with (folder / 'signer.lock').open('a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX)
         if not (folder / 'vault.json').exists():
-            seal(req, cfg['recipient'], folder, network)
+            seal(req, cfg['recipient'], folder, network, cfg.get('identity'))
 
 
 if __name__ == '__main__':

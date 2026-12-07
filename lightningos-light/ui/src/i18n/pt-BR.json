@@ -1,7 +1,16 @@
 {
   "custody": {
+    "offlineTool": "Baixar ferramenta de recuperação offline",
+    "activate": "Ativar cofre PQSB",
+    "setupHint": "Escolha uma senha de recuperação de ao menos 12 caracteres, diferente da senha do painel. Guarde-a separada dos arquivos de backup.",
+    "pass": "Senha de recuperação",
+    "repeat": "Repita a senha de recuperação",
+    "selectFile": "Selecione o backup que acabou de baixar",
+    "unlockFailed": "Falha ao abrir o arquivo. Confira a senha de recuperação e o arquivo escolhido.",
+    "wrongVault": "Este arquivo pertence a outro cofre.",
+    "unsupported": "O assinador integrado está indisponível nesta plataforma.",
     "title": "Custódia PQSB",
-    "risk": "Cofre experimental de uso único. Guarde o arquivo de recuperação e a identidade age separadamente. Faça o depósito preparado uma única vez. Substituí-lo muda a transação que o backup consegue gastar.",
+    "risk": "Cofre experimental de uso único. Guarde o arquivo baixado fora do nó. Faça o depósito preparado apenas uma vez.",
     "choose": "Selecione um cofre ou uma UTXO nativa confirmada",
     "working": "Preparando e verificando a devolução assinada neste nó…",
     "failed": "A preparação falhou. Confira a instalação do assinador e tente novamente.",

@@ -1,0 +1,9 @@
+# Bundled PQSB signer
+
+The authenticated Hub activation uses the runtime embedded in the Manager. Each invocation expands the pinned Python modules, CPU solver and Bitcoin consensus verifier into a new private directory. The Manager removes the directory after the invocation. Vault receipts and encrypted recovery data have separate paths. Ubuntu supplies Python 3. The runtime does not download packages, execute an installer as root or require a system age executable.
+
+Source revision: [EspressoSystems/PQSB 4fac166e](https://github.com/EspressoSystems/PQSB/tree/4fac166eaac22ac97fdf49d3242f35451c57f1d9). The verifier uses the upstream locked Cargo dependencies, including Bitcoin Core consensus code. Both architecture archives include a generic CPU solver. The additional SHA-accelerated executable is extracted only when the host advertises the matching CPU feature. The archive in `assets/NOTICES.zip` contains dependency and runtime license notices. The engine archive includes the upstream license.
+
+To rebuild from the pinned Git objects on Linux, run `python3 scripts/build-pqsb-runtime.py /path/to/PQSB amd64` or substitute `arm64`. Install the target's rust-std, GNU C++ 13 and static runtime development libraries; configure the Rust, C++ and binutils cross-toolchain variables listed in the script for a cross build. The Go build embeds the resulting archives. Run `go test ./tools/pqsb` from `lightningos-light/` on the target to exercise the verifier on passing and failing witnesses.
+
+The independent offline browser tool is emitted by the production UI build as `pqsb-recovery.html`. It has no network dependencies. The password wrapping format is standard age scrypt with logN 17. The inner archive for newly activated nodes uses the age hybrid recipient. [Operator instructions](../../../docs/PQSB_MAINNET.md).

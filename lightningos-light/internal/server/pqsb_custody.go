@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"lightningos-light/tools/pqsb"
 	"net/http"
 	"net/url"
 	"os"
@@ -29,15 +30,16 @@ const vaultLabel = "pqsb-v1:"
 const vaultTool = "/opt/lightningos-pqsb/vault.py"
 
 type custodyVault struct {
-	Source      string `json:"source"`
-	Address     string `json:"address"`
-	Destination string `json:"return_address"`
-	Amount      int64  `json:"amount_sat"`
-	ReturnFee   int64  `json:"return_fee_sat"`
-	FundingFee  int64  `json:"funding_fee_sat"`
-	Rate        int64  `json:"sat_per_vbyte"`
-	FundingID   string `json:"funding_txid"`
-	RecoveryID  string `json:"recovery_txid"`
+	BackupFormat string `json:"backup_format,omitempty"`
+	Source       string `json:"source"`
+	Address      string `json:"address"`
+	Destination  string `json:"return_address"`
+	Amount       int64  `json:"amount_sat"`
+	ReturnFee    int64  `json:"return_fee_sat"`
+	FundingFee   int64  `json:"funding_fee_sat"`
+	Rate         int64  `json:"sat_per_vbyte"`
+	FundingID    string `json:"funding_txid"`
+	RecoveryID   string `json:"recovery_txid"`
 }
 type vaultFile struct {
 	custodyVault
@@ -84,7 +86,13 @@ func custodyNetwork() (string, *chaincfg.Params) {
 		Network string `json:"network"`
 	}
 	raw, err := os.ReadFile("/etc/lightningos/pqsb-mainnet.json")
-	if err != nil || json.Unmarshal(raw, &cfg) != nil {
+	if os.IsNotExist(err) {
+		if setup, e := loadCustodySetup(); e == nil {
+			cfg.Network = setup.Network
+		} else {
+			return "", nil
+		}
+	} else if err != nil || json.Unmarshal(raw, &cfg) != nil {
 		return "", nil
 	}
 	if cfg.Network == "main" || cfg.Network == "" {
@@ -209,10 +217,6 @@ func (s *Server) custodyRoutes(r chi.Router) {
 		r.Use(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				setNoStore(w)
-				if _, net := custodyNetwork(); net == nil {
-					writeError(w, 404, "vault signer disabled")
-					return
-				}
 				if s.auth == nil || !s.auth.Enabled() {
 					writeError(w, 403, "login protection required")
 					return
@@ -224,45 +228,69 @@ func (s *Server) custodyRoutes(r chi.Router) {
 				next.ServeHTTP(w, r)
 			})
 		})
-		r.Get("/", s.listCustody)
-		r.Post("/prepare", s.prepareCustody)
-		r.Get("/{source}/backup", func(w http.ResponseWriter, r *http.Request) {
-			v, e := readVault(custodyRouteSource(r))
-			if e != nil {
-				writeError(w, 404, "vault unavailable")
-				return
-			}
-			data, e := os.ReadFile(filepath.Join(dirForVault(v.Source), "recovery.age"))
-			if e != nil || !bytes.HasPrefix(data, []byte("age-encryption.org/v1\n")) {
-				writeError(w, 409, "encrypted backup unavailable")
-				return
-			}
-			w.Header().Set("Content-Type", "application/octet-stream")
-			w.Header().Set("Content-Disposition", `attachment; filename="pqsb-`+v.FundingID+`.age"`)
-			_, _ = w.Write(data)
+		r.Get("/setup", s.getCustodySetup)
+		r.Post("/activate", s.activateCustody)
+		r.Group(func(r chi.Router) {
+			r.Use(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if _, params := custodyNetwork(); params == nil {
+						writeError(w, 404, "vault signer disabled")
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			})
+			r.Get("/", s.listCustody)
+			r.Post("/prepare", s.prepareCustody)
+			r.Get("/{source}/backup", func(w http.ResponseWriter, r *http.Request) {
+				v, e := readVault(custodyRouteSource(r))
+				if e != nil {
+					writeError(w, 404, "vault unavailable")
+					return
+				}
+				if v.BackupFormat == "los-pqsb-1" {
+					data, err := os.ReadFile(filepath.Join(dirForVault(v.Source), "recovery.json"))
+					if err != nil || !json.Valid(data) {
+						writeError(w, 409, "encrypted backup unavailable")
+						return
+					}
+					w.Header().Set("Content-Type", "application/octet-stream")
+					w.Header().Set("Content-Disposition", `attachment; filename="pqsb-`+v.FundingID+`.json"`)
+					_, _ = w.Write(data)
+					return
+				}
+				data, e := os.ReadFile(filepath.Join(dirForVault(v.Source), "recovery.age"))
+				if e != nil || !bytes.HasPrefix(data, []byte("age-encryption.org/v1\n")) {
+					writeError(w, 409, "encrypted backup unavailable")
+					return
+				}
+				w.Header().Set("Content-Type", "application/octet-stream")
+				w.Header().Set("Content-Disposition", `attachment; filename="pqsb-`+v.FundingID+`.age"`)
+				_, _ = w.Write(data)
+			})
+			r.Post("/{source}/verify", func(w http.ResponseWriter, r *http.Request) {
+				var req struct {
+					Proof string `json:"proof"`
+				}
+				v, e := readVault(custodyRouteSource(r))
+				if e != nil || readJSON(r, &req) != nil || len(req.Proof) != 48 {
+					writeError(w, 400, "invalid backup proof")
+					return
+				}
+				hash := sha256.Sum256([]byte(req.Proof))
+				got := hex.EncodeToString(hash[:])
+				if subtle.ConstantTimeCompare([]byte(got), []byte(v.ProofHash)) != 1 {
+					writeError(w, 400, "backup proof mismatch")
+					return
+				}
+				if os.WriteFile(filepath.Join(dirForVault(v.Source), "verified"), []byte(got), 0600) != nil {
+					writeError(w, 500, "cannot save backup verification")
+					return
+				}
+				writeJSON(w, 200, map[string]bool{"verified": true})
+			})
+			r.Post("/{source}/return", s.returnCustody)
 		})
-		r.Post("/{source}/verify", func(w http.ResponseWriter, r *http.Request) {
-			var req struct {
-				Proof string `json:"proof"`
-			}
-			v, e := readVault(custodyRouteSource(r))
-			if e != nil || readJSON(r, &req) != nil || len(req.Proof) != 48 {
-				writeError(w, 400, "invalid backup proof")
-				return
-			}
-			hash := sha256.Sum256([]byte(req.Proof))
-			got := hex.EncodeToString(hash[:])
-			if subtle.ConstantTimeCompare([]byte(got), []byte(v.ProofHash)) != 1 {
-				writeError(w, 400, "backup proof mismatch")
-				return
-			}
-			if os.WriteFile(filepath.Join(dirForVault(v.Source), "verified"), []byte(got), 0600) != nil {
-				writeError(w, 500, "cannot save backup verification")
-				return
-			}
-			writeJSON(w, 200, map[string]bool{"verified": true})
-		})
-		r.Post("/{source}/return", s.returnCustody)
 	})
 }
 func (s *Server) custodyAuth(w http.ResponseWriter, r *http.Request, password string) bool {
@@ -295,6 +323,9 @@ func (s *Server) listCustody(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		source := strings.Replace(d.Name(), "-", ":", 1)
+		if !pqsbSource.MatchString(source) {
+			continue
+		}
 		v, e := readVault(source)
 		if os.IsNotExist(e) {
 			continue
@@ -380,15 +411,34 @@ func (s *Server) prepareCustody(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "wallet return address unavailable")
 		return
 	}
-	data, _ := json.Marshal(map[string]any{"source": req.Source, "return_address": dst, "sat_per_vbyte": req.Rate, "funding_fee_sat": preview.FeeSat, "amount_sat": preview.RecipientAmountSat, "return_fee_sat": refundFee, "return_rate": req.ReturnRate})
+	args := map[string]any{"source": req.Source, "return_address": dst, "sat_per_vbyte": req.Rate, "funding_fee_sat": preview.FeeSat, "amount_sat": preview.RecipientAmountSat, "return_fee_sat": refundFee, "return_rate": req.ReturnRate}
+	setup, setupErr := loadCustodySetup()
+	if setupErr != nil && !os.IsNotExist(setupErr) {
+		writeError(w, 409, "backup setup unavailable")
+		return
+	}
+	managed := setupErr == nil
+	if managed {
+		if (params == &chaincfg.MainNetParams && setup.Network != "main") || (params == &chaincfg.RegressionNetParams && setup.Network != "regtest") {
+			writeError(w, 409, "configured vault network mismatch")
+			return
+		}
+		args["managed_setup"] = setup
+	}
+	data, _ := json.Marshal(args)
 	signingSource = req.Source
 	failedSource = ""
 	go func(source string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 24*time.Hour)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "/usr/bin/python3", vaultTool, "prepare")
-		cmd.Stdin = bytes.NewReader(data)
-		err := cmd.Run()
+		var err error
+		if managed {
+			err = pqsb.Run(ctx, vaultRoot, "prepare", data)
+		} else {
+			cmd := exec.CommandContext(ctx, "/usr/bin/python3", vaultTool, "prepare")
+			cmd.Stdin = bytes.NewReader(data)
+			err = cmd.Run()
+		}
 		signingMu.Lock()
 		defer signingMu.Unlock()
 		signingSource = ""

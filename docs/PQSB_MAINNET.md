@@ -4,11 +4,33 @@ The optional signer uses EspressoSystems/PQSB revision `4fac166eaac22ac97fdf49d3
 
 The protection applies while funds are held by the confirmed vault output. The original funding input, the LND return address and any later Lightning channel follow their respective Bitcoin spending rules. A compromised signing node or a lost wallet seed remains a custody risk. Mainnet activation is an operator choice and requires the external recovery setup below.
 
-## Independent recovery identity
+## Activate in the On-chain Hub
+
+With login enabled and LND synchronized, open **On-chain Hub → UTXOs → PQSB custody**. Select **Activate PQSB vault**, choose and repeat a recovery password of at least 12 characters, and confirm with your panel password. Save the recovery password separately from your files. This activation can be completed in the same browser you use for LightningOS.
+
+The Manager carries the pinned signer and the native Bitcoin consensus verifier. Activation exercises the verifier before saving the setup. The browser generates a random hybrid X25519 + ML-KEM-768 backup identity and wraps it with the recovery password using age scrypt. Only the public recipient and the encrypted identity are sent to the node. Existing vaults retain their original recovery format.
+
+## Deposit and return with a password backup
+
+1. Select a confirmed, unlocked native P2WPKH or Taproot UTXO. Set the deposit and return fees. Authorize preparation with the panel password. Signing on CPU can take minutes.
+2. Download the vault's JSON backup and keep it outside the node. Select that same file in the Hub and enter your recovery password. The browser verifies the funding transaction, source and return address against the selected vault. Only its proof of decryption is submitted. Once verified, approve the deposit.
+3. After the deposit confirms, **Return to wallet** publishes the pre-signed return. The funding outpoint, return destination and fees are fixed. Each vault accepts exactly its prepared deposit. A low fee can delay confirmation.
+
+## Recover independently
+
+Download **the offline recovery tool** from the vault panel and keep a copy. Open the saved `pqsb-recovery.html` locally in a browser, select the vault JSON file and enter the recovery password. The tool works without a network connection and downloads `pqsb-return.hex`. Inspect that signed transaction in Bitcoin Core, compare its destination and amount with your receipt, then broadcast it on the original network. The returned coins are controlled by the original LND wallet, so retain that wallet's seed separately.
+
+The JSON backup also works with standard age tooling. Its `identity` field contains a base64-encoded, passphrase-encrypted age identity. The `archive` field contains a base64-encoded age ciphertext for that identity. The decrypted archive includes the signed transaction in `return_hex`. Keep all decrypted material private. If the node and recovery password are both lost, the backup cannot be unlocked.
+
+## Legacy vaults with a separate age identity
+
+The following instructions apply to vaults prepared with the earlier externally configured signer and their original `.age` backups.
+
+### Independent recovery identity
 
 On a separate trusted computer, create an age X25519 identity with `age-keygen -o pqsb-identity.txt`. Keep the private identity offline, with a separate durable copy. Only its public `age1…` recipient goes on the node. Losing both the identity and the node's prepared return can make the coins unrecoverable.
 
-## Install the optional signer
+### Install the optional signer
 
 Use Linux with Python 3.12, age, a C/C++ toolchain and Rust/Cargo supporting lockfile version 4. Build as an unprivileged user. From a reviewed LightningOS checkout, set `LOS_SRC` to its absolute path. Build the exact upstream revision in an empty working directory:
 
@@ -43,14 +65,14 @@ Create root-owned `/etc/lightningos/pqsb-mainnet.json` with mode 0644 and the op
 
 Use the Manager/UI containing the custody changes, with login protection enabled. Refresh the On-chain Hub. The backend verifies that LND is synchronized on the configured chain. The signer runs on CPU and may take minutes or longer. An interrupted preparation can be retried.
 
-## Deposit and return
+### Deposit and return
 
 1. Select one confirmed, unlocked default-account native P2WPKH or P2TR UTXO. Open **PQSB custody**, set the two fee rates and authorize preparation. The node generates a single-use lock and signs a return to a fresh native LND address before there is a deposit. The funding template spends exactly one input to exactly one output. Using a native witness input keeps the funding txid stable when LND signs it.
 2. Download the encrypted recovery file to independent storage. On the recovery computer, open it and verify the expected **network, source, internal return address, net amount and fees**. The included inspector validates the witness using the pinned engine and consensus verifier. It prints the backup proof without printing the private lock. Save the file and identity for recovery and enter the proof in the Hub.
 3. Approve the deposit through the wallet's single-use financial intent. A preview or signed recovery alone moves no funds. If the source changes or becomes locked while preparing, funding fails. Use only the prepared deposit. Sending separately to this address, replacing the funding transaction, or funding it twice breaks the pre-signed recovery commitment.
 4. After confirmation, **Return to wallet** publishes the previously signed transaction following fresh reauthentication. Replays use identical bytes. Both fees are fixed before the deposit. A low fee can delay relay or confirmation. The LND seed is needed to spend from the return address and should be backed up separately.
 
-## Recover without LightningOS or LND
+### Recover without LightningOS or LND
 
 Using the adapter installed on another machine with the pinned engine and verifier:
 

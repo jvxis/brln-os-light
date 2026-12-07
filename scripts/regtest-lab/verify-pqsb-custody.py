@@ -6,6 +6,7 @@ import runpy
 import subprocess
 import tempfile
 import time
+from urllib.parse import quote
 
 from control import btc, checked_lab, ln, mine
 
@@ -55,7 +56,7 @@ def verify(identity, source):
             raise RuntimeError('signer failed')
         return next((v for v in state['vaults'] if v['source']==source), None)
     v=wait_for(record, 7200)
-    path = route+'/'+source
+    path = route+'/'+quote(source,safe='')
     request=dict(address=v['address'],outpoints=[source],sat_per_vbyte=v['sat_per_vbyte'],amount_sat=0,sweep_all=True,label='pqsb-v1:'+source)
     api.call(path+'/verify',{'proof':'0'*48},expected=400)
     if not v['verified']:
@@ -75,10 +76,10 @@ def verify(identity, source):
         assert receipt['network']=='regtest' and receipt['source']==source
         api.call(path+'/verify',{'proof':receipt['backup_proof']})
         api.call('/api/wallet/send',request,expected=428)
-        txid=api.financial('/api/wallet/send',request)['txid']
+        txid=v['funding_txid'] if v['funded'] else api.financial('/api/wallet/send',request)['txid']
         assert txid==receipt['funding_txid']
         mine(1)
-        wait_for(lambda: record()['confirmations']>0)
+        wait_for(lambda: (record() or {}).get('confirmations',0)>0)
         raw=recovered.read_text().strip()
         assert btc('testmempoolaccept',json.dumps([raw]))[0]['allowed']
         api.call(path+'/return',{},expected=428)
@@ -86,7 +87,7 @@ def verify(identity, source):
         assert returned==receipt['recovery_txid']==btc('decoderawtransaction',raw)['txid']
         assert api.call(path+'/return',{'confirm_password':pw})['txid']==returned
         mine(1)
-        wait_for(lambda:record()['returned'])
+        wait_for(lambda: (record() or {}).get('returned'))
         print('Confirmed fixed funding',txid,'and independently recovered return',returned)
 
 

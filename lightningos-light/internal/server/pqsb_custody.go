@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,6 +60,10 @@ var signingSource, failedSource string
 
 func dirForVault(source string) string {
 	return filepath.Join(vaultRoot, strings.ReplaceAll(source, ":", "-"))
+}
+func custodyRouteSource(r *http.Request) string {
+	source, _ := url.PathUnescape(chi.URLParam(r, "source"))
+	return source
 }
 func readVault(source string) (vaultFile, error) {
 	var v vaultFile
@@ -222,7 +227,7 @@ func (s *Server) custodyRoutes(r chi.Router) {
 		r.Get("/", s.listCustody)
 		r.Post("/prepare", s.prepareCustody)
 		r.Get("/{source}/backup", func(w http.ResponseWriter, r *http.Request) {
-			v, e := readVault(chi.URLParam(r, "source"))
+			v, e := readVault(custodyRouteSource(r))
 			if e != nil {
 				writeError(w, 404, "vault unavailable")
 				return
@@ -240,7 +245,7 @@ func (s *Server) custodyRoutes(r chi.Router) {
 			var req struct {
 				Proof string `json:"proof"`
 			}
-			v, e := readVault(chi.URLParam(r, "source"))
+			v, e := readVault(custodyRouteSource(r))
 			if e != nil || readJSON(r, &req) != nil || len(req.Proof) != 48 {
 				writeError(w, 400, "invalid backup proof")
 				return
@@ -410,7 +415,7 @@ func (s *Server) returnCustody(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, e.Error())
 		return
 	}
-	v, e := readVault(chi.URLParam(r, "source"))
+	v, e := readVault(custodyRouteSource(r))
 	if e != nil {
 		writeError(w, 404, "vault unavailable")
 		return

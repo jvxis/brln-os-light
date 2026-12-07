@@ -4,6 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/go-chi/chi/v5"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/btcsuite/btcd/btcutil"
@@ -54,6 +58,24 @@ func TestVaultRecoveryBindings(t *testing.T) {
 		mutate(&bad)
 		if _, e := verifyVault(bad, params); e == nil {
 			t.Fatal("inconsistent receipt accepted")
+		}
+	}
+}
+
+func TestCustodyBrowserBackupPath(t *testing.T) {
+	source := strings.Repeat("a", 64) + ":1"
+	router := chi.NewRouter()
+	router.Get("/{source}/backup", func(w http.ResponseWriter, r *http.Request) {
+		if got := custodyRouteSource(r); got != source {
+			t.Fatalf("unexpected outpoint %q", got)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	for _, path := range []string{source, strings.Replace(source, ":", "%3A", 1)} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest("GET", "/"+path+"/backup", nil))
+		if response.Code != http.StatusNoContent {
+			t.Fatal(response.Code)
 		}
 	}
 }

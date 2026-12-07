@@ -12,7 +12,7 @@
     "title": "PQSB custody",
     "risk": "Experimental single-use vault. Store the downloaded file outside the node. Fund the prepared deposit only once.",
     "choose": "Select a vault or a confirmed native UTXO",
-    "working": "Preparing and verifying the signed recovery on this node…",
+    "working": "The node is preparing the signed return. This can take several minutes. You can close this window and come back.",
     "failed": "Preparation failed. Check the signer installation and retry.",
     "depositRate": "Deposit fee rate (sat/vB)",
     "returnRate": "Return fee rate (sat/vB)",

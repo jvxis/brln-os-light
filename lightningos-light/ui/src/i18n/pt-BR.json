@@ -12,7 +12,7 @@
     "title": "Custódia PQSB",
     "risk": "Cofre experimental de uso único. Guarde o arquivo baixado fora do nó. Faça o depósito preparado apenas uma vez.",
     "choose": "Selecione um cofre ou uma UTXO nativa confirmada",
-    "working": "Preparando e verificando a devolução assinada neste nó…",
+    "working": "O nó está preparando a devolução assinada. Pode levar vários minutos. Você pode fechar e voltar depois.",
     "failed": "A preparação falhou. Confira a instalação do assinador e tente novamente.",
     "depositRate": "Taxa de depósito (sat/vB)",
     "returnRate": "Taxa de devolução (sat/vB)",

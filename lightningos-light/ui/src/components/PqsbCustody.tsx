@@ -34,10 +34,10 @@ export default function PqsbCustody({ coin, refreshWallet }: {
   }, [state?.preparing, refresh])
   if (!setup) return error ? <p role="alert">{error}</p> : null
   async function act(fn: () => Promise<unknown>) {
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setPassword('')
     try { await fn(); await refresh(); refreshWallet() }
     catch (e) { setError(e instanceof Error ? e.message : String(e)) }
-    finally { setBusy(false); setPassword('') }
+    finally { setBusy(false) }
   }
   const v = state.vaults.find(row => row.source === source)
   const open = (src: string) => {
@@ -112,7 +112,11 @@ export default function PqsbCustody({ coin, refreshWallet }: {
             <button className="btn-primary" disabled={busy || !password} onClick={() => act(() => returnCustodyVault(source, password))}>{t('pqsb.recover')}</button>
           </>}
         </>}
-        <button className="btn-secondary" disabled={busy} onClick={() => act(refresh)}>{t('pqsb.refresh')}</button>
+        <button className="btn-secondary" disabled={busy} onClick={async () => {
+          setBusy(true); setError('')
+          try { await refresh() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+          finally { setBusy(false) }
+        }}>{t('pqsb.refresh')}</button>
         {error && <p role="alert" className="text-ember">{error}</p>}
       </div>
     </dialog>

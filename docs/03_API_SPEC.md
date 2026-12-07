@@ -1621,3 +1621,7 @@ bundle and LightningOS login protection. App lifecycle uses app ID
 - `POST /api/apps/stablecoin-treasury/quote` accepts `direction`, `amount` in millionths of USDC in either direction, and `lightning_address` for the return. It returns debit, estimated credit, costs, expiry and a market comparison when available.
 - `POST /api/apps/stablecoin-treasury/prepare` accepts `quote_id` and refreshes the unsigned Solana transaction if its costs still match.
 - `POST /api/apps/stablecoin-treasury/execute` accepts `quote_id` and `confirm_password` for Lightning debit, or `quote_id` and the `signed` transaction for Solana debit. The session-bound quote funds at most one order. HTTP 202 returns an order for reconciliation.
+
+## Disposable regtest PQSB experiment
+
+The authenticated opt-in lab panel exposes `GET /api/onchain/pqsb` (vault list), `POST /api/onchain/pqsb/prepare` (one confirmed source outpoint in `source`), and `POST /api/onchain/pqsb/return` (`source` and fresh `confirm_password`). Each vault exposes its source, deposit and internal return addresses, return fee and available on-chain receipts. Deposits use the existing selected-input wallet send and financial intent. See [lab setup and recovery](../scripts/regtest-lab/PQSB.md).

@@ -1,4 +1,20 @@
 {
+  "pqsb": {
+    "move": "Move to PQSB vault…",
+    "funded": "Deposit confirmed",
+    "insufficient": "The deposit is too small for recovery.",
+    "deposit": "Verified lab backup · Deposit {{amount}} sats · Estimated fee {{fee}} sats (2 sat/vB)",
+    "confirm": "Confirm deposit",
+    "vaults": "PQSB vaults · Regtest",
+    "refresh": "Refresh",
+    "returned": "Returned to wallet",
+    "returnPending": "Return submitted",
+    "pending": "Awaiting confirmation",
+    "prepared": "Awaiting deposit",
+    "recover": "Return to wallet",
+    "returnTo": "Return to {{address}} · Fixed fee {{fee}} sats",
+    "password": "LightningOS password"
+  },
   "upfront": {
     "title": "Cooperative close destination",
     "optional": "Optional · new channels only",

@@ -19,6 +19,8 @@ import {
 import { getLocale } from '../i18n'
 import clsx from '../utils/clsx'
 import UtxoCanvas, { type CanvasGroup, type CanvasUtxo } from '../components/UtxoCanvas'
+import PqsbLab from '../components/PqsbLab'
+import { isRegtestLab } from '../utils/labProfile'
 import UtxoSpendDialog, { type SpendMode } from '../components/UtxoSpendDialog'
 import UtxoBumpDialog from '../components/UtxoBumpDialog'
 import UtxoOpenChannelDialog from '../components/UtxoOpenChannelDialog'
@@ -911,6 +913,10 @@ export default function OnchainHub() {
             </div>
           )}
 
+          {isRegtestLab() && <PqsbLab
+            coin={utxoSelected.size === 1 ? utxos.find(u => utxoSelected.has(u.outpoint)) : undefined}
+            refreshWallet={refreshUtxoState}
+          />}
           {utxoActionMsg && <p className="text-xs text-brass">{utxoActionMsg}</p>}
 
           {utxoGroups.length > 0 && (

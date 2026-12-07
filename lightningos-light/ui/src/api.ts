@@ -540,6 +540,18 @@ export type WalletPaymentDetail = {
 export const getWalletPaymentDetail = (paymentHash: string): Promise<WalletPaymentDetail> =>
   request(`/api/wallet/payments/${encodeURIComponent(paymentHash)}`)
 export const getWalletAddress = () => request('/api/wallet/address', { method: 'POST' })
+export type PqsbVault = {
+  source: string; address: string; return_address: string; return_fee_sat: number
+  txid?: string; vout?: number; amount_sat?: number; confirmations?: number
+  return_txid?: string; returned?: boolean
+}
+const pqsbPath = '/api/onchain/pqsb'
+export const getPqsbVaults = (): Promise<PqsbVault[]> => request(pqsbPath)
+export const preparePqsbVault = (source: string): Promise<PqsbVault> =>
+  request(pqsbPath + '/prepare', { method: 'POST', body: JSON.stringify({ source }) })
+export const returnPqsbVault = (source: string, confirm_password: string): Promise<PqsbVault> =>
+  request(pqsbPath + '/return', { method: 'POST', body: JSON.stringify({ source, confirm_password }) })
+
 export const previewOnchainSend = (payload: { address: string; amount_sat?: number; sat_per_vbyte: number; sweep_all?: boolean; outpoints?: string[] }) =>
   request('/api/wallet/send/preview', { method: 'POST', body: JSON.stringify(payload) })
 export const sendOnchain = (payload: { address: string; amount_sat?: number; sat_per_vbyte?: number; sweep_all?: boolean; outpoints?: string[]; label?: string; confirm_password?: string }) =>

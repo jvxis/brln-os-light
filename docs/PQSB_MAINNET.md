@@ -6,7 +6,7 @@ The protection applies while funds are held by the confirmed vault output. The o
 
 ## Activate in the On-chain Hub
 
-With login enabled and LND synchronized, open **On-chain Hub → UTXOs → PQSB custody**. Select **Activate PQSB vault**, choose and repeat a recovery password of at least 12 characters, and confirm with your panel password. Save the recovery password separately from your files. This activation can be completed in the same browser you use for LightningOS.
+With login enabled and LND synchronized, open **On-chain Hub → UTXOs → PQSB vault**. Select **Activate PQSB vault**, choose and repeat a recovery password of at least 12 characters, and confirm with your panel password. Save the recovery password separately from your files. This activation can be completed in the same browser you use for LightningOS.
 
 The Manager carries the pinned signer and the native Bitcoin consensus verifier. Activation exercises the verifier before saving the setup. The browser generates a random hybrid X25519 + ML-KEM-768 backup identity and wraps it with the recovery password using age scrypt. Only the public recipient and the encrypted identity are sent to the node. Existing vaults retain their original recovery format.
 
@@ -18,7 +18,7 @@ The Manager carries the pinned signer and the native Bitcoin consensus verifier.
 
 ## Recover independently
 
-Download **the offline recovery tool** from the vault panel and keep a copy. Open the saved `pqsb-recovery.html` locally in a browser, select the vault JSON file and enter the recovery password. The tool works without a network connection and downloads `pqsb-return.hex`. Inspect that signed transaction in Bitcoin Core, compare its destination and amount with your receipt, then broadcast it on the original network. The returned coins are controlled by the original LND wallet, so retain that wallet's seed separately.
+Download **the offline recovery tool** from **Recovery files** in the vault panel and keep a copy. Open the saved `pqsb-recovery.html` locally in a browser, select the vault JSON file and enter the recovery password. The tool works without a network connection and downloads `pqsb-return.hex`. Inspect that signed transaction in Bitcoin Core, compare its destination and amount with your receipt, then broadcast it on the original network. The returned coins are controlled by the original LND wallet, so retain that wallet's seed separately.
 
 The JSON backup also works with standard age tooling. Its `identity` field contains a base64-encoded, passphrase-encrypted age identity. The `archive` field contains a base64-encoded age ciphertext for that identity. The decrypted archive includes the signed transaction in `return_hex`. Keep all decrypted material private. If the node and recovery password are both lost, the backup cannot be unlocked.
 

@@ -5,7 +5,6 @@ package privileged
 import (
 	"context"
 	"crypto/sha256"
-	_ "embed"
 	"encoding/hex"
 	"errors"
 	"os"
@@ -14,13 +13,6 @@ import (
 
 	"golang.org/x/sys/unix"
 )
-
-//go:embed assets/lnd-onion.py
-var lndOnionHelper string
-
-const lndOnionHelperPath = "/usr/local/libexec/lightningos-lnd-onion"
-const lndOnionDropIn = "/etc/systemd/system/lnd.service.d/50-lightningos-onion.conf"
-const lndOnionDropInContent = "[Service]\nExecStartPre=-+/usr/local/libexec/lightningos-lnd-onion release\n"
 
 // Install before apt can restart Tor. This also covers upgrades from an older
 // LOS updater: the new broker carries the helper, independent of installer hooks.

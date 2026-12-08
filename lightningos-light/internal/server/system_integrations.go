@@ -11,7 +11,7 @@ import (
 	"lightningos-light/internal/system"
 )
 
-const systemIntegrationsMarkerPath = "/var/lib/lightningos-privileged/system-integrations-20261101-v12"
+const systemIntegrationsMarkerPath = "/var/lib/lightningos-privileged/system-integrations-20261208-v13"
 
 //go:embed assets/kernel-tcp.py
 var embeddedKernelTCPHelper string

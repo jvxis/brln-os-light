@@ -200,6 +200,17 @@ class RecoveryTests(unittest.TestCase):
         self.assertIn('disabled', onion.recover())
         self.Control_mock.assert_not_called()
 
+    def test_lnd_tor_health_check_owns_the_onion(self):
+        self.cfg['healthcheck.torconnection.attempts'] = ['3']
+        self.assertIn('health check', onion.recover())
+        self.Control_mock.assert_not_called()
+        self.assertFalse((self.root / 'pending.json').exists())
+        self.cfg['healthcheck.torconnection.attempts'] = ['0']
+        self.assertEqual(onion.recover(), 'LND onion: recovered ' + SERVICE)
+        self.cfg['healthcheck.torconnection.attempts'] = ['-1']
+        with self.assertRaisesRegex(onion.RecoveryError, 'health check'):
+            onion.recover()
+
     def test_missing_hook_refuses_detach(self):
         self.run_mock.return_value = ''
         with self.assertRaisesRegex(onion.RecoveryError, 'release hook'):

@@ -295,6 +295,14 @@ def recover():
     cfg = runtime_config(pid)
     if not enabled(cfg, 'tor.active') or not enabled(cfg, 'tor.v3'):
         return 'LND onion: skipped (v3 onion is disabled)'
+    # With LND's own Tor health check enabled (off by default), LND reconnects
+    # after a Tor restart and re-adds the onion itself; a detached copy would
+    # collide with it and fail that check until LND shuts down.
+    attempts = last(cfg, 'healthcheck.torconnection.attempts', '0')
+    if not attempts.isdigit():
+        raise RecoveryError('LND onion: unsupported Tor health check configuration')
+    if int(attempts) > 0:
+        return 'LND onion: skipped (LND Tor health check restores the onion)'
     if enabled(cfg, 'tor.encryptkey'):
         raise RecoveryError('LND onion: encrypted key; onion recovery requires an operator-scheduled LND restart. LND was not restarted.')
     if enabled(cfg, 'nolisten'):

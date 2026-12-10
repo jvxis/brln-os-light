@@ -91,7 +91,7 @@ func BTCPayLightningConnectionString() string {
 }
 
 func btcpayLightningConnectionString(authFile string) string {
-	return "type=lnd-rest;server=https://host.docker.internal:8080/;macaroonfilepath=/etc/lnd/" + authFile + ";certfilepath=/etc/lnd/" + BTCPayTLSCertFile
+	return "type=lnd-rest;server=https://host.docker.internal:8080/;macaroonfilepath=/etc/lnd/" + authFile
 }
 
 // BTCPayCompose is the single closed Compose catalog used by both the manager
@@ -108,6 +108,9 @@ func BTCPayExecutionCompose(paths BTCPayComposePaths, joinBitcoinNetwork bool, u
 }
 
 func btcpayCompose(paths BTCPayComposePaths, joinBitcoinNetwork bool, useTorProxy bool, authFile string) string {
+	// BTCPay 2.5 uses platform TLS trust and ignores certfilepath. Retain
+	// system CAs and add only the validated LND certificate (not its directory,
+	// key or macaroon) to the BTCPay server container's trust search path.
 	nbxNetworks := ""
 	torService := ""
 	torDependency := ""
@@ -205,6 +208,7 @@ networks:
       BTCPAY_POSTGRES: User ID=btcpay;Password=${BTCPAY_DB_PASSWORD};Host=btcpay-db;Port=5432;Application Name=btcpayserver;Database=btcpayserver
       BTCPAY_EXPLORERPOSTGRES: User ID=btcpay;Password=${BTCPAY_DB_PASSWORD};Host=btcpay-db;Port=5432;Application Name=btcpayserver;MaxPoolSize=80;Database=nbxplorer
       BTCPAY_BTCLIGHTNING: "%[10]s"
+      SSL_CERT_DIR: /etc/ssl/certs:/etc/btcpay-lnd-trust
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -213,6 +217,7 @@ networks:
       - %[11]s:/datadir
       - %[6]s:/root/.nbxplorer:ro
       - %[12]s:/etc/lnd:ro
+      - %[12]s/%[18]s:/etc/btcpay-lnd-trust/lnd.crt:ro
 %[17]s%[13]s`,
 		BTCPayPostgresImage,
 		paths.PgDir,
@@ -231,6 +236,7 @@ networks:
 		torDependency,
 		torEnvironment,
 		torVolumes,
+		BTCPayTLSCertFile,
 	)
 }
 

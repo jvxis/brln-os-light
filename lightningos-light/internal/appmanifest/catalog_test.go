@@ -3,6 +3,8 @@ package appmanifest
 import (
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestComposeManifestCatalogIsClosed(t *testing.T) {
@@ -167,6 +169,45 @@ func TestBTCPayExecutionCatalogUsesDedicatedMacaroon(t *testing.T) {
 	}
 	if strings.Contains(executionCompose, "admin.macaroon") || strings.Contains(executionCompose, BTCPayLegacySnapshotAuthFile) {
 		t.Fatal("execution catalog exposes the wrong LND credential")
+	}
+}
+
+func TestBTCPayCatalogTrustsOnlyTheDedicatedLNDCertificate(t *testing.T) {
+	paths := BTCPayComposePaths{DataDir: "/data/btcpay", NbxDir: "/data/nbxplorer", PgDir: "/data/postgres", DbInitPath: "/broker/init.sql", LndDir: "/broker/lnd"}
+	for _, rendered := range []string{BTCPayCompose(paths, true, false), BTCPayExecutionCompose(paths, false, true)} {
+		var cfg struct {
+			Services map[string]struct {
+				Environment map[string]string `yaml:"environment"`
+				Volumes     []string          `yaml:"volumes"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal([]byte(rendered), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		for name, service := range cfg.Services {
+			trust := service.Environment["SSL_CERT_DIR"]
+			if name != "btcpayserver" {
+				if trust != "" {
+					t.Fatalf("unexpected LND trust in service %s", name)
+				}
+				continue
+			}
+			if trust != "/etc/ssl/certs:/etc/btcpay-lnd-trust" || service.Environment["SSL_CERT_FILE"] != "" {
+				t.Fatal("BTCPay must retain system CAs and add only the dedicated trust directory")
+			}
+			certMounts := 0
+			for _, mount := range service.Volumes {
+				if strings.Contains(mount, ":/etc/btcpay-lnd-trust") {
+					if mount != "/broker/lnd/tls.cert:/etc/btcpay-lnd-trust/lnd.crt:ro" {
+						t.Fatal("BTCPay trust must bind only the native LND certificate read-only")
+					}
+					certMounts++
+				}
+			}
+			if certMounts != 1 || !strings.Contains(service.Environment["BTCPAY_BTCLIGHTNING"], "server=https://host.docker.internal:8080/") || strings.Contains(rendered, "allowinsecure") {
+				t.Fatal("BTCPay must use authenticated HTTPS with exactly one additional certificate")
+			}
+		}
 	}
 }
 

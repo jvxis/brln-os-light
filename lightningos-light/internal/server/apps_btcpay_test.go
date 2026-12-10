@@ -103,7 +103,6 @@ func TestBtcpayLightningConnectionString(t *testing.T) {
 		"type=lnd-rest",
 		"server=https://host.docker.internal:8080/",
 		"macaroonfilepath=/etc/lnd/btcpay.macaroon",
-		"certfilepath=/etc/lnd/tls.cert",
 	} {
 		if !strings.Contains(conn, required) {
 			t.Fatalf("connection string missing %q: %s", required, conn)
@@ -111,6 +110,9 @@ func TestBtcpayLightningConnectionString(t *testing.T) {
 	}
 	if strings.Contains(conn, "allowinsecure") {
 		t.Fatalf("connection string must not allow insecure transport: %s", conn)
+	}
+	if strings.Contains(conn, "certfilepath=") {
+		t.Fatal("BTCPay 2.5 uses container TLS trust, not the legacy connection-string option")
 	}
 	if strings.Contains(conn, "admin.macaroon") {
 		t.Fatalf("connection string must not reference the admin macaroon: %s", conn)

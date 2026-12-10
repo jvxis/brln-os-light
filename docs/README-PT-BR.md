@@ -1061,11 +1061,14 @@ registra mudanças de estado e recomposições. Trata-se de uma mitigação temp
 ela não comprova que o kernel está corrigido. Quando disponível, instale o kernel
 corrigido da distribuição e inicialize nele. Veja [escopo, diagnóstico e remoção explícita](KERNEL_TCP_MITIGATION.md).
 
-### Atualização do BTCPay Server gerenciado pela loja (0.5.50)
+### Atualização do BTCPay Server gerenciado pela loja (0.5.62)
 
-A loja oferece **BTCPay Server 2.4.7** e **NBXplorer 2.6.21**, mantendo o
-PostgreSQL na versão principal 16. O BTCPay 2.4.7 inclui correções de segurança
-e contabilização de pagamentos; confira as [notas oficiais](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.4.7).
+A loja oferece **BTCPay Server 2.5.0** e **NBXplorer 2.6.25**, mantendo o
+PostgreSQL na versão principal 16. Leia as [notas oficiais](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.5.0)
+antes de atualizar. As faturas on-chain agora precisam de pelo menos uma
+confirmação para serem liquidadas. Para usar o checkout em português, instale
+ou atualize o pacote de idioma em **Configurações do servidor → Traduções**
+e confira o idioma da vitrine nas configurações da loja.
 
 Após atualizar o LOS, abra **Apps → BTCPay Server**, clique em **Parar**, aguarde
 o encerramento da stack e clique em **Iniciar**. A inicialização prepara as

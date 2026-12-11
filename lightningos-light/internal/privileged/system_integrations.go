@@ -19,7 +19,7 @@ const (
 	defaultReportsServicePath        = "/etc/systemd/system/lightningos-reports.service"
 	defaultReportsTimerPath          = "/etc/systemd/system/lightningos-reports.timer"
 	defaultManagerTLSCertificatePath = "/etc/lightningos/tls/server.crt"
-	defaultSystemIntegrationsMarker  = "/var/lib/lightningos-privileged/system-integrations-20261101-v12"
+	defaultSystemIntegrationsMarker  = "/var/lib/lightningos-privileged/system-integrations-20261208-v13"
 	defaultKernelTCPHelperPath       = "/usr/local/libexec/lightningos-kernel-tcp"
 	kernelTCPHelperSHA256            = "ec673fc074416fef37db6681c53c8f66f83543ee13fd6f09dd4e22b72bf156ce"
 	envExecutablePath                = "/usr/bin/env"
@@ -147,6 +147,9 @@ type SystemIntegrationPaths struct {
 	ReportsTimer          string
 	ManagerTLSCertificate string
 	Marker                string
+	LNDOnionHelper        string
+	LNDOnionDropIn        string
+	SystemdUnitDirectory  string
 }
 
 type systemIntegrationAssetSpec struct {
@@ -174,6 +177,9 @@ func NewNativeSystemIntegrationsManager(runner CommandRunner) *NativeSystemInteg
 			ReportsTimer:          defaultReportsTimerPath,
 			ManagerTLSCertificate: defaultManagerTLSCertificatePath,
 			Marker:                defaultSystemIntegrationsMarker,
+			LNDOnionHelper:        lndOnionHelperPath,
+			LNDOnionDropIn:        lndOnionDropIn,
+			SystemdUnitDirectory:  defaultSystemdUnitDirectory,
 		},
 	}
 }
@@ -266,6 +272,18 @@ func (manager *NativeSystemIntegrationsManager) Apply(ctx context.Context, dryRu
 			state.LNDPolicyChanged = true
 		}
 	}
+	torOnionHooked := false
+	if loaded {
+		onionChanged, hooked, err := manager.reconcileLNDOnionRecovery(ctx)
+		if err != nil {
+			return SystemIntegrationsState{}, err
+		}
+		if onionChanged {
+			systemdChanged = true
+			state.LNDOnionPolicyChanged = true
+		}
+		torOnionHooked = hooked
+	}
 
 	reportsChanged, err := manager.reconcileReportsUnits()
 	if err != nil {
@@ -279,6 +297,11 @@ func (manager *NativeSystemIntegrationsManager) Apply(ctx context.Context, dryRu
 		if _, err := manager.Runner.Run(ctx, systemctlPath, "daemon-reload"); err != nil {
 			return SystemIntegrationsState{}, errors.New("systemd integration reload failed")
 		}
+	}
+	if torOnionHooked {
+		// After daemon-reload: the helper refuses to detach an onion until
+		// LND's release hook is loaded.
+		manager.recoverLNDOnion(ctx)
 	}
 	if _, err := manager.Runner.Run(ctx, systemctlPath, "enable", "--now", "lightningos-reports.timer"); err != nil {
 		return SystemIntegrationsState{}, errors.New("reports timer activation failed")
@@ -500,6 +523,10 @@ func (manager *NativeSystemIntegrationsManager) managerGroup(ctx context.Context
 }
 
 func integrationFileMatches(path string, expected []byte, mode os.FileMode) (bool, error) {
+	return integrationFileMatchesLimit(path, expected, mode, 16*1024)
+}
+
+func integrationFileMatchesLimit(path string, expected []byte, mode os.FileMode, limit int64) (bool, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -510,7 +537,7 @@ func integrationFileMatches(path string, expected []byte, mode os.FileMode) (boo
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return false, errors.New("system integration destination is unsafe")
 	}
-	if info.Size() > 16*1024 {
+	if info.Size() > limit {
 		return false, errors.New("system integration file is oversized")
 	}
 	raw, err := os.ReadFile(path)

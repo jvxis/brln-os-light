@@ -150,6 +150,9 @@ func TestNativeSystemIntegrationsUsePinnedAssetsAndFinalizeLast(t *testing.T) {
 		ReportsTimer:          filepath.Join(root, "systemd", "lightningos-reports.timer"),
 		ManagerTLSCertificate: filepath.Join(root, "tls", "server.crt"),
 		Marker:                filepath.Join(root, "state", "system-integrations-v5"),
+		LNDOnionHelper:        filepath.Join(root, "libexec", "lightningos-lnd-onion"),
+		LNDOnionDropIn:        filepath.Join(root, "systemd", "lnd.service.d", "50-lightningos-onion.conf"),
+		SystemdUnitDirectory:  filepath.Join(root, "systemd"),
 	}
 	if err := os.MkdirAll(filepath.Dir(paths.ManagerTLSCertificate), 0755); err != nil {
 		t.Fatal(err)
@@ -197,11 +200,39 @@ func TestNativeSystemIntegrationsUsePinnedAssetsAndFinalizeLast(t *testing.T) {
 	}
 
 	applied, err := manager.Apply(context.Background(), false)
-	if err != nil || applied.Status != "ready" || !applied.CertificateChanged || !applied.LNDPolicyChanged || !applied.ReportsPolicyChanged || !applied.TerminalPolicyChanged {
+	if err != nil || applied.Status != "ready" || !applied.CertificateChanged || !applied.LNDPolicyChanged || !applied.LNDOnionPolicyChanged || !applied.ReportsPolicyChanged || !applied.TerminalPolicyChanged {
 		t.Fatalf("apply integrations: state=%+v err=%v", applied, err)
 	}
 	if raw, err := os.ReadFile(paths.LNDDropIn); err != nil || string(raw) != lndIntegrationDropIn {
 		t.Fatalf("unexpected LND policy: %q err=%v", raw, err)
+	}
+	for _, want := range []struct {
+		path    string
+		content string
+		mode    os.FileMode
+	}{
+		{paths.LNDOnionHelper, lndOnionHelper, 0o755},
+		{paths.LNDOnionDropIn, lndOnionDropInContent, 0o644},
+		{filepath.Join(paths.SystemdUnitDirectory, "tor@default.service.d", torOnionDropInName), torOnionDropInContent, 0o644},
+	} {
+		if raw, err := os.ReadFile(want.path); err != nil || string(raw) != want.content {
+			t.Fatalf("unexpected onion recovery file %s err=%v", want.path, err)
+		}
+		if err := validateSystemIntegrationFile(want.path, want.mode); err != nil {
+			t.Fatalf("onion recovery file %s is unsafe: %v", want.path, err)
+		}
+	}
+	reload, recovery := -1, -1
+	for index, command := range runner.commands {
+		if command.path == systemctlPath && len(command.args) == 1 && command.args[0] == "daemon-reload" {
+			reload = index
+		}
+		if command.path == systemdRunPath && argsContain(command.args, paths.LNDOnionHelper) && command.args[len(command.args)-1] == "recover" {
+			recovery = index
+		}
+	}
+	if reload < 0 || recovery < reload {
+		t.Fatalf("onion recovery must run once after daemon-reload: %+v", runner.commands)
 	}
 	if raw, err := os.ReadFile(paths.ReportsService); err != nil || string(raw) != reportsServiceUnit {
 		t.Fatalf("unexpected reports service: %q err=%v", raw, err)
@@ -311,4 +342,55 @@ func containsRecordedCommand(commands []recordedCommand, expected recordedComman
 		}
 	}
 	return false
+}
+
+func argsContain(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+type torUnitRunner struct {
+	loaded map[string]bool
+}
+
+func (runner *torUnitRunner) Run(_ context.Context, path string, args ...string) (string, error) {
+	if path == systemctlPath && len(args) == 4 && args[1] == "--property=LoadState" && runner.loaded[args[3]] {
+		return "loaded\n", nil
+	}
+	return "not-found\n", nil
+}
+
+func TestTorOnionHookTargetsTheUnitThatRunsTheDaemon(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		loaded map[string]bool
+		want   string
+	}{
+		{"debian instance", map[string]bool{"tor@default.service": true, "tor.service": true}, "tor@default.service"},
+		{"single unit", map[string]bool{"tor.service": true}, "tor.service"},
+		{"no tor", map[string]bool{}, ""},
+	} {
+		manager := &NativeSystemIntegrationsManager{Runner: &torUnitRunner{loaded: test.loaded}}
+		if got := manager.torDaemonUnit(context.Background()); got != test.want {
+			t.Fatalf("%s: got %q want %q", test.name, got, test.want)
+		}
+	}
+}
+
+func TestOnionRecoveryUnitsUseTheInstalledHelper(t *testing.T) {
+	for _, content := range []string{lndOnionDropInContent, torOnionDropInContent} {
+		if !strings.Contains(content, "-+"+lndOnionHelperPath+" ") {
+			t.Fatalf("hook does not call the fixed helper without failing its unit: %q", content)
+		}
+	}
+	if !strings.HasSuffix(torOnionDropInContent, " recover\n") || !strings.HasPrefix(torOnionDropInContent, "[Service]\nExecStartPost=") {
+		t.Fatalf("Tor hook must recover after Tor starts: %q", torOnionDropInContent)
+	}
+	if len(lndOnionHelper) == 0 || len(lndOnionHelper) > lndOnionHelperMaxSize {
+		t.Fatalf("embedded onion helper size %d", len(lndOnionHelper))
+	}
 }

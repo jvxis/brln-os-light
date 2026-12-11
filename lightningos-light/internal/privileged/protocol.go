@@ -176,6 +176,7 @@ type SystemIntegrationsState struct {
 	Status                string `json:"status"`
 	CertificateChanged    bool   `json:"certificate_changed,omitempty"`
 	LNDPolicyChanged      bool   `json:"lnd_policy_changed,omitempty"`
+	LNDOnionPolicyChanged bool   `json:"lnd_onion_policy_changed,omitempty"`
 	ReportsPolicyChanged  bool   `json:"reports_policy_changed,omitempty"`
 	TerminalPolicyChanged bool   `json:"terminal_policy_changed,omitempty"`
 }

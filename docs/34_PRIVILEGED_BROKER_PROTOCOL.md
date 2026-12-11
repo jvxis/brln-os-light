@@ -305,8 +305,8 @@ fixed by the shared catalog:
   booleans indicating whether the dedicated LND macaroon and persistent swap
   state exist;
 - `app.loop.ensure` accepts a bounded LND TLS certificate and an optional
-  bounded newly baked dedicated macaroon. It prepares only the fixed
-  `v0.33.3-beta` release and the cataloged native runtime;
+  bounded newly baked dedicated macaroon. It prepares only the release and
+  native runtime pinned in the shared App Store catalog;
 - `app.loop.lifecycle` accepts only `start` or `stop`;
 - `app.loop.remove` accepts `{}`, disables the fixed unit, removes only the
   application binaries/unit, and deliberately preserves swap data and

@@ -8,7 +8,7 @@ import (
 
 const (
 	LoopID           = "loop"
-	LoopVersion      = "v0.33.3-beta"
+	LoopVersion      = "v0.36.1-beta"
 	LoopUser         = "lightningos-loop"
 	LoopManagerGroup = "lightningos"
 	LoopService      = "lightningos-loopd"
@@ -81,9 +81,9 @@ type LoopReleaseAsset struct {
 
 func LoopAssetForArch(goarch string) (LoopReleaseAsset, error) {
 	checksums := map[string]string{
-		"amd64": "f7b3c0983324c70413e0853fb26eb633016f8678dd3a10def96da34a241acaf2",
-		"arm64": "f35f42328891a033a76e76f6b20e088444fd0c99f854e75816d5a7e35a46bb89",
-		"armv7": "2a125bb900b14ec718de82084e0dd0e736b21197088937f32a43fa3c0e882db4",
+		"amd64": "0b374f270ad9d74d8f7888910435d15156bdd88ff2dde2b3638524290a313575",
+		"arm64": "02d3b5876168e2f2b374cff031af1b03c435966f8841f532b6988885be5d21de",
+		"armv7": "7f4338eda00ecbd85078ea3270e8bb57a0004201b7e3e3f9be9d3ee595cb3a56",
 	}
 	arch := goarch
 	if arch == "arm" {

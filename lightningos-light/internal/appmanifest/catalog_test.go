@@ -3,6 +3,8 @@ package appmanifest
 import (
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestComposeManifestCatalogIsClosed(t *testing.T) {
@@ -137,14 +139,14 @@ func TestLNbitsCatalogPinsOfficialStableManifest(t *testing.T) {
 }
 
 // 2.4.2 established the security floor for the LND macaroon disclosure fixed
-// upstream on 2026-08-07. The catalog now follows the official 2.4.7 release and
-// its NBXplorer 2.6.21 companion. Keep this exact guard current when advancing
+// upstream on 2026-08-07. The catalog now follows the official 2.5.0 release and
+// its NBXplorer 2.6.25 companion. Keep this exact guard current when advancing
 // the catalog so either component cannot regress silently.
 func TestBTCPayCatalogSecurityFloor(t *testing.T) {
-	if BTCPayRelease != "2.4.7" || BTCPayServerImage != "btcpayserver/btcpayserver:2.4.7" {
-		t.Fatalf("BTCPay catalog must match the reviewed 2.4.7 security release: %q", BTCPayServerImage)
+	if BTCPayRelease != "2.5.0" || BTCPayServerImage != "btcpayserver/btcpayserver:2.5.0" {
+		t.Fatalf("BTCPay catalog must match the reviewed 2.5.0 security release: %q", BTCPayServerImage)
 	}
-	if BTCPayNbxplorerRelease != "2.6.21" || BTCPayNbxplorerImage != "nicolasdorier/nbxplorer:2.6.21" {
+	if BTCPayNbxplorerRelease != "2.6.25" || BTCPayNbxplorerImage != "nicolasdorier/nbxplorer:2.6.25" {
 		t.Fatalf("unexpected NBXplorer security companion: %q", BTCPayNbxplorerImage)
 	}
 }
@@ -167,6 +169,45 @@ func TestBTCPayExecutionCatalogUsesDedicatedMacaroon(t *testing.T) {
 	}
 	if strings.Contains(executionCompose, "admin.macaroon") || strings.Contains(executionCompose, BTCPayLegacySnapshotAuthFile) {
 		t.Fatal("execution catalog exposes the wrong LND credential")
+	}
+}
+
+func TestBTCPayCatalogTrustsOnlyTheDedicatedLNDCertificate(t *testing.T) {
+	paths := BTCPayComposePaths{DataDir: "/data/btcpay", NbxDir: "/data/nbxplorer", PgDir: "/data/postgres", DbInitPath: "/broker/init.sql", LndDir: "/broker/lnd"}
+	for _, rendered := range []string{BTCPayCompose(paths, true, false), BTCPayExecutionCompose(paths, false, true)} {
+		var cfg struct {
+			Services map[string]struct {
+				Environment map[string]string `yaml:"environment"`
+				Volumes     []string          `yaml:"volumes"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal([]byte(rendered), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		for name, service := range cfg.Services {
+			trust := service.Environment["SSL_CERT_DIR"]
+			if name != "btcpayserver" {
+				if trust != "" {
+					t.Fatalf("unexpected LND trust in service %s", name)
+				}
+				continue
+			}
+			if trust != "/etc/ssl/certs:/etc/btcpay-lnd-trust" || service.Environment["SSL_CERT_FILE"] != "" {
+				t.Fatal("BTCPay must retain system CAs and add only the dedicated trust directory")
+			}
+			certMounts := 0
+			for _, mount := range service.Volumes {
+				if strings.Contains(mount, ":/etc/btcpay-lnd-trust") {
+					if mount != "/broker/lnd/tls.cert:/etc/btcpay-lnd-trust/lnd.crt:ro" {
+						t.Fatal("BTCPay trust must bind only the native LND certificate read-only")
+					}
+					certMounts++
+				}
+			}
+			if certMounts != 1 || !strings.Contains(service.Environment["BTCPAY_BTCLIGHTNING"], "server=https://host.docker.internal:8080/") || strings.Contains(rendered, "allowinsecure") {
+				t.Fatal("BTCPay must use authenticated HTTPS with exactly one additional certificate")
+			}
+		}
 	}
 }
 

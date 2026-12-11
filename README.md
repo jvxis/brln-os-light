@@ -1050,11 +1050,13 @@ verification/state changes and repairs. This is temporary mitigation, not proof
 of a patched kernel. Install the distribution's fixed kernel and boot into it
 when available. See [scope, diagnostics and explicit removal](docs/KERNEL_TCP_MITIGATION.md).
 
-### Updating Store-managed BTCPay Server (0.5.50)
+### Updating Store-managed BTCPay Server (0.5.62)
 
-The Store offers **BTCPay Server 2.4.7** and **NBXplorer 2.6.21**, with PostgreSQL
-remaining on major version 16. BTCPay 2.4.7 includes security and payment-accounting
-fixes; see the [official release notes](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.4.7).
+The Store offers **BTCPay Server 2.5.0** and **NBXplorer 2.6.25**, with PostgreSQL
+remaining on major version 16. Read the [official release notes](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.5.0)
+before updating. On-chain invoices now require at least one confirmation to
+settle. For non-English checkout, install or update the language pack under
+**Server Settings → Translations** and check the store's storefront language.
 
 After updating LOS, open **Apps → BTCPay Server**, click **Stop**, wait for the
 stack to stop, then click **Start**. Starting prepares the catalog images and

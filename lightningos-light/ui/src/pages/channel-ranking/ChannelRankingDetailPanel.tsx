@@ -30,7 +30,7 @@ const MetricGrid = ({ children }: { children: React.ReactNode }) => (
 )
 
 const Metric = ({ children }: { children: React.ReactNode }) => (
-  <div className="rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2 text-xs text-fog/70">{children}</div>
+  <div className="min-w-0 rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2 text-xs text-fog/70 [overflow-wrap:anywhere]">{children}</div>
 )
 
 export default function ChannelRankingDetailPanel({ planItem, detail, loading, format, onClose, onSelectChannel, onPolicyChanged }: Props) {

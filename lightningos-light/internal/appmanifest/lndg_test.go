@@ -30,6 +30,10 @@ func TestLNDgDockerfileUsesOnlyVerifiedSourceContext(t *testing.T) {
 	for _, required := range []string{
 		"FROM " + LNDgBaseImage,
 		"COPY " + LNDgSourceDir + "/ /app/",
+		`test "$(grep -c '^django==' requirements.txt)" -eq 1`,
+		"grep -Fxq 'django==6.1.1' requirements.txt",
+		`sed -i '/^django==/c\django==6.1.4' requirements.txt`,
+		"assert django.get_version() == '6.1.4'",
 		"supervisor==" + LNDgSupervisor,
 		"whitenoise==" + LNDgWhitenoise,
 		"psycopg2-binary==" + LNDgPsycopgBinary,
@@ -39,6 +43,9 @@ func TestLNDgDockerfileUsesOnlyVerifiedSourceContext(t *testing.T) {
 		if !strings.Contains(dockerfile, required) {
 			t.Fatalf("Dockerfile missing %q", required)
 		}
+	}
+	if strings.Index(dockerfile, "sed -i") > strings.Index(dockerfile, "-r requirements.txt") {
+		t.Fatal("Django must be patched before the upstream requirements are installed")
 	}
 	for _, forbidden := range []string{"git clone", "git fetch", "master", ":latest"} {
 		if strings.Contains(dockerfile, forbidden) {

@@ -6,7 +6,9 @@ const assert = require('node:assert/strict');
     for (const language of ['en', 'pt-BR']) {
       const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
       const page = await context.newPage();
-      await page.addInitScript(lang => localStorage.setItem('los-lang', lang), language);
+      await page.addInitScript(lang => {
+        if (!localStorage.getItem('los-lang')) localStorage.setItem('los-lang', lang);
+      }, language);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       let authenticated = false;
@@ -42,10 +44,18 @@ const assert = require('node:assert/strict');
         if (options.includes('keysend')) await selects.nth(i).selectOption('keysend');
       }
       await page.getByText('Fixture peer').first().waitFor();
+      const nextLanguage = language === 'en' ? 'pt-BR' : 'en';
+      const newHeading = page.getByRole('heading', { name: nextLanguage === 'en' ? 'Notifications' : 'Notificações', exact: true });
+      await page.getByRole('button', { name: language === 'en' ? 'Toggle language' : 'Alternar idioma' }).click();
+      await newHeading.waitFor();
+      assert.equal(await page.locator('html').getAttribute('lang'), nextLanguage);
+      await page.reload();
+      await newHeading.waitFor();
+      assert.equal(await page.locator('html').getAttribute('lang'), nextLanguage);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByText('Fixture peer').first().waitFor();
       assert.deepEqual(errors, []);
-      console.log(JSON.stringify({ language, loginError: true, loginSuccess: true, notifications: true, keysendFilter: true, mobile: true, fonts: true, pageErrors: errors }));
+      console.log(JSON.stringify({ language, loginError: true, loginSuccess: true, notifications: true, keysendFilter: true, languageSwitchPersists: true, mobile: true, fonts: true, pageErrors: errors }));
       await context.close();
     }
   } finally { await browser.close(); }

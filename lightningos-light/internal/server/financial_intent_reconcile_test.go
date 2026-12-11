@@ -64,6 +64,20 @@ func TestFinancialIntentNativeTransactionProof(t *testing.T) {
 	}
 }
 
+func TestVaultFundingReconciliationUsesApprovedTxid(t *testing.T) {
+	binding, transaction := financialNativeTransactionFixture(t)
+	binding.VaultFundingID = transaction.TxHash
+	transaction.Label = "external"
+	if err := validateFinancialOnchainResult(binding, transaction); err != nil {
+		t.Fatal(err)
+	}
+	transaction.Label = binding.NativeLabel
+	binding.VaultFundingID = strings.Repeat("0", 64)
+	if validateFinancialOnchainResult(binding, transaction) == nil {
+		t.Fatal("matching label accepted for a different vault funding txid")
+	}
+}
+
 func TestFinancialIntentLostNativeReplyReconcilesWithoutSecondSend(t *testing.T) {
 	s, old, session := financialHTTPFixture(t)
 	if _, err := s.financialIntents.cancelDraft(old.ID); err != nil {

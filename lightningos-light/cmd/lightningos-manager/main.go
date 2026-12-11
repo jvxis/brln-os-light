@@ -16,6 +16,7 @@ import (
 	"lightningos-light/internal/reports"
 	"lightningos-light/internal/server"
 	"lightningos-light/internal/system"
+	"lightningos-light/tools/pqsb"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -24,6 +25,11 @@ func main() {
 	log.SetOutput(logsafe.NewWriter(os.Stderr))
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "pqsb-encrypt":
+			if len(os.Args) != 3 || pqsb.Encrypt(os.Args[2]) != nil {
+				os.Exit(1)
+			}
+			return
 		case "auth":
 			runAuth(os.Args[2:])
 			return

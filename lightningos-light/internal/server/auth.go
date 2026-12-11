@@ -553,7 +553,7 @@ func authScopeValid(scope string) bool {
 		return err == nil && len(decoded) == sha256.Size && suffix == strings.ToLower(suffix)
 	}
 	switch strings.TrimSpace(scope) {
-	case authScopeOnchainGuardPolicy, authScopeSpendingGuardPolicy, authScopeMesh, "opreturn_publish", authScopeWalletSendExternal, authScopeMacaroonExport, authScopeNodeRetirement, authScopeSuccessionLive, authScopeLoopSwap, authScopeLoopOutBRLN, authScopeTerminalCredential, authScopeTerminalControl, authScopeLightningFunds, authScopeLNDMaintenance, authScopeLNDConfig, authScopeBarkSeedReveal, authScopeBRLNCommunitySigner, treasuryAppID:
+	case authScopeOnchainGuardPolicy, authScopeSpendingGuardPolicy, authScopeMesh, "opreturn_publish", authScopeWalletSendExternal, authScopeMacaroonExport, authScopeNodeRetirement, authScopeSuccessionLive, authScopeLoopSwap, authScopeLoopOutBRLN, authScopeTerminalCredential, authScopeTerminalControl, authScopeLightningFunds, authScopeLNDMaintenance, authScopeLNDConfig, authScopeBarkSeedReveal, authScopeBRLNCommunitySigner, treasuryAppID, pqsbReturnScope:
 		return true
 	default:
 		return false

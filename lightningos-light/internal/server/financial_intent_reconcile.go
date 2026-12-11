@@ -116,7 +116,7 @@ func (s *Server) observeFinancialIntent(ctx context.Context, record *financialIn
 		return 0, nil, errFinancialIntentPending
 	}
 	ops := s.financialNativeOperations()
-	transactions, err := ops.findOnchain(ctx, binding.NativeLabel, binding.StartHeight)
+	transactions, err := s.financialOnchainMatches(ctx, binding)
 	if err != nil || len(transactions) != 1 {
 		return 0, nil, errFinancialIntentPending
 	}
@@ -201,9 +201,29 @@ func (s *Server) observeFinancialInvoice(ctx context.Context, record *financialI
 	}
 }
 
+// A vault's exact native SegWit txid is bound before approval. WalletKit may
+// observe a published PSBT with its default label after a Manager restart.
+func (s *Server) financialOnchainMatches(ctx context.Context, binding financialIntentBinding) ([]*lnrpc.Transaction, error) {
+	if binding.VaultFundingID == "" {
+		return s.financialNativeOperations().findOnchain(ctx, binding.NativeLabel, binding.StartHeight)
+	}
+	tx, err := s.lnd.OPReturnTransaction(ctx, binding.VaultFundingID)
+	if err != nil || tx.GetTxHash() != binding.VaultFundingID {
+		return nil, errFinancialIntentPending
+	}
+	return []*lnrpc.Transaction{tx}, nil
+}
+
 func validateFinancialOnchainResult(binding financialIntentBinding, transaction *lnrpc.Transaction) error {
 	invalid := errors.New("native transaction does not prove the approved financial operation")
-	if transaction == nil || transaction.GetLabel() != binding.NativeLabel || binding.Summary.MaxFeeSat == nil {
+	if transaction == nil || binding.Summary.MaxFeeSat == nil {
+		return invalid
+	}
+	if binding.VaultFundingID != "" {
+		if transaction.GetTxHash() != binding.VaultFundingID {
+			return invalid
+		}
+	} else if transaction.GetLabel() != binding.NativeLabel {
 		return invalid
 	}
 	raw, err := hex.DecodeString(transaction.GetRawTxHex())

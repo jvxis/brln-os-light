@@ -977,7 +977,7 @@ The backend registry currently exposes 19 apps/services. App files are managed b
 | **Public Pool** | Self-hosted solo-mining pool backend and web UI with local or remote Bitcoin RPC support. |
 | **CPU Lottery Miner** | Optional solo CPU miner against the local Public Pool. Thread count is adjustable from the UI and any block reward goes directly to the LND wallet address. |
 | **Buy DePix** | Integrated PIX-to-DePix checkout with quote/order creation, status tracking, and a dedicated UI page. |
-| **FSwap** | Pays Brazilian boletos and bills with sats from the local Lightning node through the dedicated Pay Boleto flow. |
+| **FSwap** | Temporarily hidden from the App Store during the provider's migration. Existing Pay Boleto installations are not removed. |
 | **Taproot Assets (tapd)** | Official standalone `tapd` connected to local LND for on-chain asset discovery, universe sync, mint/reissue, receive, send preview/send, and redeem. Experimental mainnet alpha; Lightning asset transfers require the separate community edge-node work. |
 | **Lightning Loop** | Official Lightning Labs swap client with LightningOS-managed installation and local LND integration. |
 | **Loop Out BR⚡LN** | Native outbound-liquidity workflow that splits a target into controlled Lightning Address payments, preserves a configurable local-balance floor, and keeps job, payment, and event history in LightningOS. |
@@ -1050,11 +1050,13 @@ verification/state changes and repairs. This is temporary mitigation, not proof
 of a patched kernel. Install the distribution's fixed kernel and boot into it
 when available. See [scope, diagnostics and explicit removal](docs/KERNEL_TCP_MITIGATION.md).
 
-### Updating Store-managed BTCPay Server (0.5.50)
+### Updating Store-managed BTCPay Server (0.5.62)
 
-The Store offers **BTCPay Server 2.4.7** and **NBXplorer 2.6.21**, with PostgreSQL
-remaining on major version 16. BTCPay 2.4.7 includes security and payment-accounting
-fixes; see the [official release notes](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.4.7).
+The Store offers **BTCPay Server 2.5.0** and **NBXplorer 2.6.25**, with PostgreSQL
+remaining on major version 16. Read the [official release notes](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.5.0)
+before updating. On-chain invoices now require at least one confirmation to
+settle. For non-English checkout, install or update the language pack under
+**Server Settings → Translations** and check the store's storefront language.
 
 After updating LOS, open **Apps → BTCPay Server**, click **Stop**, wait for the
 stack to stop, then click **Start**. Starting prepares the catalog images and

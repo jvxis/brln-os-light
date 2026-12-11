@@ -154,7 +154,7 @@ func (s *Server) executeUnboundOnchainGuard(ctx context.Context, request walletS
 func (s *Server) completeOnchainGuard(ctx context.Context, store *financialIntentStore, id string, binding financialIntentBinding, txid string) bool {
 	amount := binding.Summary.AmountSat
 	if binding.Summary.AmountMode == "selected_maximum" {
-		transactions, err := s.financialNativeOperations().findOnchain(ctx, binding.NativeLabel, binding.StartHeight)
+		transactions, err := s.financialOnchainMatches(ctx, binding)
 		if err != nil || len(transactions) != 1 || transactions[0].GetTxHash() != txid {
 			return false
 		}

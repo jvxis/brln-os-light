@@ -186,3 +186,13 @@ func TestIsAppHiddenFromStore(t *testing.T) {
 		t.Fatalf("expected %s to remain visible in store", bitcoinCoreAppID)
 	}
 }
+
+func TestFSwapIsHiddenWithoutRemovingItsIntegration(t *testing.T) {
+	if !isAppHiddenFromStore(fswapAppID) {
+		t.Fatal("FSwap must not appear in the store during the provider migration")
+	}
+	app, err := (&Server{}).appByID(fswapAppID)
+	if err != nil || app == nil {
+		t.Fatalf("FSwap integration must remain registered: app=%v err=%v", app, err)
+	}
+}

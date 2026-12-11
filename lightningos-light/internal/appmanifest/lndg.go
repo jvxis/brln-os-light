@@ -15,9 +15,9 @@ import (
 
 const (
 	LNDgID            = "lndg"
-	LNDgRelease       = "1.11.0"
-	LNDgSourceCommit  = "0fe400029240fc59431b56b6ce47e24b764396b1"
-	LNDgSourceSHA256  = "390789734f729608cdc54f3b356e26f98e6184570f4677ba4df273980eea5df4"
+	LNDgRelease       = "1.11.1"
+	LNDgSourceCommit  = "3482a471086f2baf715d7ceb6bb2aabc6652ec16"
+	LNDgSourceSHA256  = "57e2a219cdfa8fb2497a9ac65eb9557094de28e6fe4dc6e939f7d3848873b1ba"
 	LNDgSourceURL     = "https://codeload.github.com/cryptosharks131/lndg/tar.gz/" + LNDgSourceCommit
 	LNDgSourceDir     = "lndg-" + LNDgSourceCommit
 	LNDgBaseImage     = "python:3.12-slim@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36"
@@ -25,6 +25,10 @@ const (
 	LNDgSupervisor    = "4.3.0"
 	LNDgWhitenoise    = "6.12.0"
 	LNDgPsycopgBinary = "2.9.12"
+	// The pinned source remains intact in the broker's verified archive.
+	// Override its older Django pin in the image for the Dec. 2026 security fixes.
+	LNDgUpstreamDjango = "6.1.1"
+	LNDgDjango         = "6.1.4"
 
 	LNDgProject         = "lndg"
 	LNDgComposeFile     = "docker-compose.yaml"
@@ -583,12 +587,16 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY %s/ /app/
 WORKDIR /app
-RUN python -m pip install --no-cache-dir -r requirements.txt \
+RUN test "$(grep -c '^django==' requirements.txt)" -eq 1 \
+    && grep -Fxq 'django==%s' requirements.txt \
+    && sed -i '/^django==/c\django==%s' requirements.txt \
+    && python -m pip install --no-cache-dir -r requirements.txt \
     && python -m pip install --no-cache-dir supervisor==%s whitenoise==%s psycopg2-binary==%s \
+    && python -c "import django; assert django.get_version() == '%s'" \
     && groupadd --gid %d lndg \
     && useradd --uid %d --gid %d --home-dir /app --no-create-home --shell /usr/sbin/nologin lndg \
     && chown -R %d:%d /app
-`, LNDgBaseImage, LNDgSourceDir, LNDgSupervisor, LNDgWhitenoise, LNDgPsycopgBinary,
+`, LNDgBaseImage, LNDgSourceDir, LNDgUpstreamDjango, LNDgDjango, LNDgSupervisor, LNDgWhitenoise, LNDgPsycopgBinary, LNDgDjango,
 		LNDgContainerGID, LNDgContainerUID, LNDgContainerGID, LNDgContainerUID, LNDgContainerGID)
 }
 

@@ -986,7 +986,7 @@ O registro do backend expõe atualmente 19 apps/serviços. Os arquivos dos apps 
 | **Public Pool** | Backend e UI self-hosted de pool para solo mining com suporte a Bitcoin RPC local ou remoto. |
 | **CPU Lottery Miner** | Minerador solo opcional por CPU contra o Public Pool local. A quantidade de threads é ajustável na UI e eventual recompensa vai diretamente para o endereço da carteira LND. |
 | **Buy DePix** | Checkout integrado de PIX para DePix com criação de cotação/pedido, acompanhamento de status e página dedicada. |
-| **FSwap** | Pagamento de boletos e contas brasileiras com sats do node Lightning local pelo fluxo dedicado Pagar Boleto. |
+| **FSwap** | Temporariamente oculto na Loja de Apps durante a migração do provedor. Instalações existentes do Pagar Boleto não são removidas. |
 | **Taproot Assets (tapd)** | `tapd` oficial standalone conectado ao LND local para descoberta on-chain, sync de universe, mint/reissue, recebimento, preview/envio e resgate de ativos. Alpha experimental em mainnet; transferências Lightning de ativos dependem do trabalho separado do edge node comunitário. |
 | **Lightning Loop** | Cliente oficial de swaps da Lightning Labs com instalação gerenciada pelo LightningOS e integração ao LND local. |
 | **Loop Out BR⚡LN** | Fluxo nativo de liquidez de saída que divide um total em pagamentos controlados para Lightning Address, preserva um piso configurável de saldo local e mantém o histórico de jobs, pagamentos e eventos no LightningOS. |

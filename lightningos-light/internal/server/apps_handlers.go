@@ -320,6 +320,10 @@ func isAppHiddenFromStore(id string) bool {
 	switch id {
 	case depixBuyAppID:
 		return true
+	case fswapAppID:
+		// Hide the listing while the provider migrates. Keep the existing
+		// installation state and boleto integration untouched.
+		return true
 	case treasuryAppID:
 		return runtime.GOOS != "linux" || runtime.GOARCH != "amd64"
 	default:

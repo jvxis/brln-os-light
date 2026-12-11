@@ -977,7 +977,7 @@ The backend registry currently exposes 19 apps/services. App files are managed b
 | **Public Pool** | Self-hosted solo-mining pool backend and web UI with local or remote Bitcoin RPC support. |
 | **CPU Lottery Miner** | Optional solo CPU miner against the local Public Pool. Thread count is adjustable from the UI and any block reward goes directly to the LND wallet address. |
 | **Buy DePix** | Integrated PIX-to-DePix checkout with quote/order creation, status tracking, and a dedicated UI page. |
-| **FSwap** | Pays Brazilian boletos and bills with sats from the local Lightning node through the dedicated Pay Boleto flow. |
+| **FSwap** | Temporarily hidden from the App Store during the provider's migration. Existing Pay Boleto installations are not removed. |
 | **Taproot Assets (tapd)** | Official standalone `tapd` connected to local LND for on-chain asset discovery, universe sync, mint/reissue, receive, send preview/send, and redeem. Experimental mainnet alpha; Lightning asset transfers require the separate community edge-node work. |
 | **Lightning Loop** | Official Lightning Labs swap client with LightningOS-managed installation and local LND integration. |
 | **Loop Out BR⚡LN** | Native outbound-liquidity workflow that splits a target into controlled Lightning Address payments, preserves a configurable local-balance floor, and keeps job, payment, and event history in LightningOS. |

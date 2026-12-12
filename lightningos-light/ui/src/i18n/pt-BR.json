@@ -140,6 +140,7 @@
     "sourceExcluded": "Excluído como source",
     "economicWarning": "Restrição econômica",
     "snapshot": "Baseado nas últimas configurações salvas e na última leitura do canal. Confira no Rebalance Center antes de agir.",
+    "manualBlocked": "Rebal In manual indisponível: {{reason}}",
     "targetControls": "Receber liquidez (target)",
     "sourceControls": "Fornecer liquidez (source)",
     "manualRestart": "Manual Restart",

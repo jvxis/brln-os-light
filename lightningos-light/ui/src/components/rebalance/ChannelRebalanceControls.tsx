@@ -7,6 +7,7 @@ type Props = {
   channel: RebalanceChannel
   config: RebalanceConfig | null
   bypass: boolean
+  manualBlockedReason?: string
   onAuto: (enabled: boolean) => void
   onRestart: (enabled: boolean) => void
   onBypass: (enabled: boolean) => void
@@ -15,16 +16,16 @@ type Props = {
   onAutoTarget: (enabled: boolean) => void
 }
 
-export default function ChannelRebalanceControls({ channel, config, bypass, onAuto, onRestart, onBypass, onGuaranteed, onExclude, onAutoTarget }: Props) {
+export default function ChannelRebalanceControls({ channel, config, bypass, manualBlockedReason, onAuto, onRestart, onBypass, onGuaranteed, onExclude, onAutoTarget }: Props) {
   const { t } = useTranslation()
   const parked = channel.automation_mode === 'parked'
   const conviction = config ? rebalanceEligibility(channel, config).conviction : false
   const label = 'flex items-start gap-2 text-xs text-fog/75'
   return (
     <div className="mt-3 min-w-0 space-y-2">
-      <RebalanceEligibility channel={{ ...channel, auto_bypass_cost_gate: bypass }} config={config} />
-      <details className="w-80 max-w-full rounded-xl border border-white/10 p-2">
-        <summary className="cursor-pointer rounded text-xs text-fog/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300">{t('rebalanceEligibility.controls')}</summary>
+      <RebalanceEligibility channel={{ ...channel, auto_bypass_cost_gate: bypass }} config={config} manualBlockedReason={manualBlockedReason} />
+      <details className="group w-80 max-w-full rounded-xl border border-white/10 p-2">
+        <summary className="flex cursor-pointer list-none items-start gap-1.5 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 [&::-webkit-details-marker]:hidden text-xs text-fog/80"><svg aria-hidden="true" viewBox="0 0 20 20" className="mt-0.5 h-3 w-3 shrink-0 text-fog/50 transition-transform group-open:rotate-90" fill="currentColor"><path d="M7 4.5 13.5 10 7 15.5v-11Z" /></svg><span>{t('rebalanceEligibility.controls')}</span></summary>
         <div className="mt-3 space-y-3">
           <fieldset className="space-y-2" disabled={parked}>
             <legend className="mb-2 text-xs font-semibold text-fog">{t('rebalanceEligibility.targetControls')}</legend>

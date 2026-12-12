@@ -381,8 +381,7 @@ export function RebalanceInAction({
 
   return (
     <>
-      <span className="inline-flex flex-col gap-1">
-      <span className="inline-flex items-center gap-1" title={disabled ? reason : undefined}>
+      <span className="inline-flex items-center gap-1" title={disabled ? `${reason} ${t('rebalanceCenter.manualDisabled.review')}` : undefined}>
         <button
           className="btn-primary px-3 py-1 text-xs"
           type="button"
@@ -410,8 +409,18 @@ export function RebalanceInAction({
             <circle cx="12.5" cy="15" r="1.5" />
           </svg>
         </button>
-      </span>
-      {disabled && <span id={reasonID} className="max-w-64 text-[11px] text-amber-200">{reason} {t('rebalanceCenter.manualDisabled.review')}</span>}
+        {disabled && (
+          <>
+            {/* The reason lives in the tooltip and in the eligibility panel below
+                the row; inline text here made this cell taller than its
+                neighbours and pushed the other buttons out of line. */}
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M10 3.5 17.5 16.5h-15L10 3.5Z" strokeLinejoin="round" />
+              <path d="M10 8.5v3.5m0 2.2v.1" strokeLinecap="round" />
+            </svg>
+            <span id={reasonID} className="sr-only">{reason} {t('rebalanceCenter.manualDisabled.review')}</span>
+          </>
+        )}
       </span>
       {dialog}
     </>

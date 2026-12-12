@@ -140,6 +140,7 @@
     "sourceExcluded": "Excluded as source",
     "economicWarning": "Economic constraint",
     "snapshot": "Based on the last saved settings and channel snapshot. Recheck in Rebalance Center before acting.",
+    "manualBlocked": "Manual Rebal In is unavailable: {{reason}}",
     "targetControls": "Receiving liquidity (target)",
     "sourceControls": "Providing liquidity (source)",
     "manualRestart": "Manual Restart",

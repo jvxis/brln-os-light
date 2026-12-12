@@ -518,6 +518,7 @@
     "eyebrow": "Liquidez de saída controlada",
     "subtitle": "Mova saldo Lightning para uma carteira externa em parcelas seguras e rastreáveis usando um Lightning Address.",
     "loadFailed": "Falha ao carregar o Loop Out BRLN.",
+    "prefilledFromInsights": "Preenchido a partir de um plano dos Insights. Confira os valores, os canais de saída e a prévia antes de executar.",
     "previewFailed": "Não foi possível validar este plano de execução.",
     "started": "Loop iniciado. Você pode fechar esta página enquanto ele roda em background.",
     "startFailed": "Falha ao iniciar o Loop Out BRLN.",
@@ -6710,6 +6711,8 @@
       "idleHint": "Saldo local ≥ 60% sem venda em 30 dias."
     },
     "sources": {
+      "mempool": "Taxa on-chain",
+      "loopout_brln": "Loop Out BRLN",
       "title": "De onde vêm os sinais",
       "hint": "Insights não cria dado novo: lê o que estas telas já calculam. Um ponto vazio significa fonte sem leitura recente, e as regras que dependem dela ficam mudas.",
       "center": "Insights",
@@ -6733,6 +6736,7 @@
     "kind": {
       "repor_vendedor": { "label": "Repor", "title": "Repor {{alias}} por outra ferramenta" },
       "mais_capacidade": { "label": "Capacidade", "title": "Mais capacidade com {{alias}}" },
+      "reciclar_capital": { "label": "Reciclar capital", "title": "Reciclar capital para {{alias}}" },
       "parar_compra": { "label": "Parar compra", "title": "Parar de comprar para {{alias}}" },
       "capital_parado": { "label": "Capital parado", "title": "Capital parado em {{alias}}" },
       "abrir_canal": { "label": "Abrir canal", "title": "Abrir canal com {{alias}}" },
@@ -6800,6 +6804,12 @@
       "autopilot_reason": "estado no rebalance",
       "turnover_7d": "giro da capacidade (7d)",
       "capacity_sat": "capacidade",
+      "peer_fee_share_30d": "parcela da receita do nó vinda deste peer (30d)",
+      "open_fee_sat": "abertura de canal hoje",
+      "loopout_realized_ppm": "pago nos seus jobs de Loop Out BRLN",
+      "sources_excess_sat": "excedente nas fontes cheias",
+      "sold_7d_sat": "vendido (7d)",
+      "cycle_cost_ppm": "custo do ciclo (saída + abertura)",
       "hours_to_drain": "horas até esvaziar",
       "lot_sold_pct": "lote vendido (7d)",
       "rebal_fee_7d_sat": "custo de rebalance (7d)",
@@ -6826,6 +6836,7 @@
       "rebalance_target": { "label": "Rebalance Center", "step": "Abrir o canal no Rebalance Center e conferir alvo, teto e as últimas tentativas." },
       "rebalance_target_disable": { "label": "Rebalance Center", "step": "Desligar o canal como alvo de rebalance até o lote pago vender." },
       "loop_in": { "label": "Loop In", "step": "Loop In de {{amount}} sat com último salto neste peer (montante limitado por {{limit}}). Cotação só por clique: chama um serviço externo e inclui a fee que o peer cobra para receber." },
+      "loopout_brln": { "label": "Loop Out BRLN", "step": "Tirar {{amount}} sat dos {{sources}} canais fonte cheios com o Loop Out BRLN, com teto de {{cap}} ppm e deixando {{reserve}}% de saldo local em cada um. O formulário abre preenchido; confira a prévia antes de executar." },
       "econ_override": { "label": "Subir o teto", "step": "Tentar econ ratio {{ratio}} neste canal: teto novo {{cap}} ppm, sobra {{margin}}% sobre o preço de venda." },
       "econ_override_lower": { "label": "Baixar o teto", "step": "O rebalance pode pagar até {{currentCap}} ppm aqui (econ ratio {{currentRatio}}), quase a própria fee, então não sobra margem faça o preço o que fizer. Tentar econ ratio {{ratio}} no Rebalance Center: teto {{cap}} ppm, abaixo do piso que o custo de reposição implica." },
       "open_channel": { "label": "Lightning Ops", "step": "Fazer o preview de um canal novo com este peer no Lightning Ops." },
@@ -6840,12 +6851,16 @@
       "magma_commitment": "sem compromisso no Magma",
       "sell_covers_floor": "a venda cobre o piso do AutoFee",
       "loop_installed": "app Loop instalado",
+      "open_fee_known": "taxa on-chain conhecida (custo da abertura incluído)",
+      "strike_connected": "Strike conectada (retorno on-chain automático)",
       "onchain_funds": "saldo on-chain cobre o Loop In",
       "parallel_channel_leaves_fast_path": "um segundo canal com o mesmo peer tira o canal do fast-path do rebalance",
       "peer_funded_close_free": "o peer abriu o canal (fechar não custa nada para nós)",
       "we_are_funder": "fomos nós que abrimos (a taxa de fechamento é nossa)"
     },
     "guardFailed": {
+      "open_fee_known": "taxa on-chain indisponível: o custo da abertura não está nos números",
+      "strike_connected": "Strike não conectada: o retorno on-chain é manual",
       "peer_funded_close_free": "fomos nós que abrimos (a taxa de fechamento é nossa)",
       "onchain_funds": "saldo on-chain não cobre nem o lote mínimo"
     },
@@ -6924,6 +6939,7 @@
         "R5": { "name": "Abrir canal novo", "condition": "Candidato de Novos Canais com score 60 ou mais, roteado pelo menos três vezes em 30 dias com volume acima do limiar do nó (1M em nó grande) e ainda sem canal com esse peer.", "action": "Abrir o candidato em Novos Canais e depois o preview de abertura no Lightning Ops.", "gone": "O canal for aberto ou o candidato sair da lista.", "example": "Um peer pelo qual o nó pagou para rotear toda semana." },
         "R6": { "name": "Preço fora do preço real", "condition": "Fee 30% ou mais acima do preço pelo qual o canal de fato vende, com estoque, ou abaixo do piso que o custo de rebalance implica.", "action": "Rever no Fee Center.", "gone": "Fee de volta à faixa.", "example": "Canal a 1.300 ppm cujas vendas saem a 900 ppm." },
         "R8": { "name": "Desconto de entrada para vendedor que não enche", "condition": "Sink entre os grandes vendedores, no nível de alcance ou abaixo, com 5 ou mais vendas em 7 dias e sem desconto de entrada, quando o AutoFee não vai aplicar um: inbound passivo desligado, ou fee do canal fixada à mão.", "action": "Ligar o inbound passivo no Fee Center, ou aplicar uma fee de entrada negativa no canal.", "gone": "Houver desconto aplicado, ou o canal voltar acima do nível de alcance.", "example": "Canal de 10M a 1% local que vendeu 28k sat em 7 dias mas nunca achou rota de rebalance: um desconto de 700 ppm na entrada encheu um parecido até 47% em um dia." },
+        "R9": { "name": "Reciclar capital: os sats vendidos param nas fontes", "condition": "Grande vendedor abaixo do alvo, com o rebalance travado ou custando quase o preço de venda, havendo canais fonte acima do nível de capital parado do nó, e quando tirar esses sats para on-chain e reabrir o canal custa menos que o rebalance.", "action": "Rodar o Loop Out BRLN a partir das fontes cheias (o formulário abre preenchido) e depois abrir o canal com os fundos que voltarem. O canal antigo fica vazio e um canal paralelo sai do fast-path do rebalance.", "gone": "Saldo local no alvo por 24h, o rebalance ficar mais barato que o ciclo, ou as fontes deixarem de estar cheias.", "example": "Canal de 10M que vende a 2.500 ppm e repõe por rebalance a 2.300, com 100M parados em fontes a 99% de saldo local e Loop Outs anteriores a 800 ppm." },
         "R7": { "name": "Bloqueio esperado (informativo)", "condition": "Grande vendedor abaixo do alvo que uma guarda conhecida do rebalance está segurando: stock gate, cost gate, cooldown de lote sem venda, guardrail de ROI.", "action": "Nenhuma. O card explica por que o sistema espera.", "gone": "A guarda liberar.", "example": "Canal cujo último lote pago ainda não vendeu, então o stock gate segura a próxima compra." }
       }
     }

@@ -127,6 +127,17 @@ type HtlcManager struct {
 	intervalUpdated  chan struct{}
 	logs             []htlcManagerLogEntry
 	failed           []htlcManagerFailedEntry
+	// unmetDemand receives each forward that failed for lack of balance on
+	// the outgoing channel (channel id, amount, fee it would have paid, time).
+	unmetDemand func(channelID uint64, amountMsat uint64, potentialFeeMsat int64, at time.Time)
+}
+
+// SetUnmetDemandSink registers who is told about forwards that failed for
+// lack of balance on the outgoing channel. One sink; nil clears it.
+func (m *HtlcManager) SetUnmetDemandSink(sink func(channelID uint64, amountMsat uint64, potentialFeeMsat int64, at time.Time)) {
+	m.mu.Lock()
+	m.unmetDemand = sink
+	m.mu.Unlock()
 }
 
 func NewHtlcManager(db *pgxpool.Pool, lnd *lndclient.Client, logger *log.Logger) *HtlcManager {
@@ -676,6 +687,16 @@ func (m *HtlcManager) captureFailedHTLC(evt *routerrpc.HtlcEvent) {
 		entry.FailureDetail = normalizeFailureLabel(linkFail.GetFailureDetail().String())
 		entry.FailureReason = strings.TrimSpace(linkFail.GetFailureString())
 		entry.Event = "link_fail"
+		// Only a forward counts as demand: our own payments and receives
+		// also produce link failures. The sink is called outside the lock.
+		if evt.GetEventType() == routerrpc.HtlcEvent_FORWARD && linkFail.GetFailureDetail() == routerrpc.FailureDetail_INSUFFICIENT_BALANCE {
+			m.mu.Lock()
+			sink := m.unmetDemand
+			m.mu.Unlock()
+			if sink != nil {
+				sink(evt.GetOutgoingChannelId(), entry.OutgoingAmtMsat, entry.PotentialFeeMsat, ts)
+			}
+		}
 	} else {
 		entry.Event = "forward_fail"
 		entry.FailureCode = "FORWARD_FAIL"

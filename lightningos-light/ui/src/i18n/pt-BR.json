@@ -182,7 +182,7 @@
     "autopilotBadge": "Autopilot: {{reason}}",
     "autopilotHint": "Por que o autopilot escolheu ou não este canal como alvo: {{reason}}.",
     "autopilotScanAt": "(último scan às {{time}})",
-    "unmetDemand": "Demanda não atendida nas últimas 24h: {{n}} forwards falharam por falta de saldo neste canal (até {{fee}} sats em taxas, contando retentativas).",
+    "unmetDemand": "Demanda não atendida nas últimas 24h. Forwards que falharam por falta de saldo neste canal: {{n}} (até {{fee}} sats em taxas, contando retentativas).",
     "autopilotReasons": {
       "inactive": "canal inativo",
       "parked": "estacionado",

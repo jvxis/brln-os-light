@@ -182,7 +182,7 @@
     "autopilotBadge": "Autopilot: {{reason}}",
     "autopilotHint": "Why the autopilot did or did not pick this channel as a target: {{reason}}.",
     "autopilotScanAt": "(last scan at {{time}})",
-    "unmetDemand": "Unmet demand in the last 24h: {{n}} forwards failed for lack of balance on this channel (up to {{fee}} sats in fees, retries included).",
+    "unmetDemand": "Unmet demand in the last 24h. Forwards that failed for lack of balance on this channel: {{n}} (up to {{fee}} sats in fees, retries included).",
     "autopilotReasons": {
       "inactive": "channel inactive",
       "parked": "parked",

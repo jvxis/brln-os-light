@@ -62,4 +62,7 @@ func (s *Server) initRebalance() {
 
 	s.rebalance = svc
 	s.rebalanceErr = ""
+	if s.htlcManager != nil {
+		s.htlcManager.SetUnmetDemandSink(svc.NoteUnmetDemand)
+	}
 }

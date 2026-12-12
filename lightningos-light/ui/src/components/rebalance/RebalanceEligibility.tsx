@@ -35,6 +35,11 @@ export default function RebalanceEligibility({ channel, config }: { channel?: Re
             {channel.autopilot_reason_at ? ` ${t('rebalanceEligibility.autopilotScanAt', { time: new Date(channel.autopilot_reason_at).toLocaleTimeString() })}` : ''}
           </p>
         )}
+        {(channel.unmet_demand_24h_htlcs ?? 0) > 0 && (
+          <p className="text-amber-200">
+            {t('rebalanceEligibility.unmetDemand', { n: channel.unmet_demand_24h_htlcs, fee: (channel.unmet_demand_24h_fee_sat ?? 0).toLocaleString() })}
+          </p>
+        )}
         <p className="text-fog/50">{t('rebalanceEligibility.snapshot')}</p>
       </div>
     </details>

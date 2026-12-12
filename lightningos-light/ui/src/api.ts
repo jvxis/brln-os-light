@@ -1598,6 +1598,7 @@ export const updateRebalanceConfig = (payload: {
   stock_gate_enabled?: boolean
   realized_price_cap_enabled?: boolean
   peer_fee_as_cost_enabled?: boolean
+  demand_event_mode?: string
   stock_gate_min_stock_pct?: number
   stock_gate_cover_days?: number
   discovery_steps?: number

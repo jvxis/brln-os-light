@@ -163,10 +163,14 @@ func insightRecycleCapital(ch *insightChannel, in insightsInput, pool []insightR
 		InsightEvidence{Key: "rebal_cost_ppm_7d", Value: float64(reb.RebalanceCost7dPpm), Unit: "ppm", Compare: float64(reb.FeeBudgetPpm), Source: "rebalance"},
 		InsightEvidence{Key: "cycle_cost_ppm", Value: float64(cyclePpm), Unit: "ppm", Compare: float64(rebalPpm), Source: "loopout_brln"},
 		InsightEvidence{Key: "sold_7d_sat", Value: float64(ch.rank.ForwardAmt7dSat), Unit: "sat", Source: "ranking"},
-		InsightEvidence{Key: "sources_excess_sat", Value: float64(available), Unit: "sat", Extra: strconv.Itoa(len(ids)), Source: "ranking"},
+		InsightEvidence{Key: "sources_excess_sat", Value: float64(available), Unit: "sat", Source: "ranking"},
+		InsightEvidence{Key: "sources_count", Value: float64(len(ids)), Source: "ranking"},
 	)
 	if in.LoopOutBRLNRealizedPpm > 0 {
-		ins.Evidence = append(ins.Evidence, InsightEvidence{Key: "loopout_realized_ppm", Value: float64(in.LoopOutBRLNRealizedPpm), Unit: "ppm", Extra: strconv.FormatInt(in.LoopOutBRLNRealizedSat, 10), Source: "loopout_brln"})
+		ins.Evidence = append(ins.Evidence,
+			InsightEvidence{Key: "loopout_realized_ppm", Value: float64(in.LoopOutBRLNRealizedPpm), Unit: "ppm", Source: "loopout_brln"},
+			InsightEvidence{Key: "loopout_sample_sat", Value: float64(in.LoopOutBRLNRealizedSat), Unit: "sat", Source: "loopout_brln"},
+		)
 	}
 	if in.OpenFeeKnown && in.OpenFeeSat > 0 {
 		ins.Evidence = append(ins.Evidence, InsightEvidence{Key: "open_fee_sat", Value: float64(in.OpenFeeSat), Unit: "sat", Source: "mempool"})

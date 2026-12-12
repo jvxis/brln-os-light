@@ -6807,7 +6807,9 @@
       "peer_fee_share_30d": "share of node revenue from this peer (30d)",
       "open_fee_sat": "channel open today",
       "loopout_realized_ppm": "paid by your Loop Out BRLN jobs",
+      "loopout_sample_sat": "sent in those jobs",
       "sources_excess_sat": "excess in full sources",
+      "sources_count": "full source channels",
       "sold_7d_sat": "sold (7d)",
       "cycle_cost_ppm": "cost of the cycle (exit + open)",
       "hours_to_drain": "hours to drain",
@@ -6829,14 +6831,14 @@
         "target": "target {{value}}",
         "cap": "cap {{value}}",
         "min": "minimum {{value}}",
-        "max": "maximum {{value}}"
+        "max": "maximum {{value}}", "rebalance": "rebalance {{value}}"
       }
     },
     "tool": {
       "rebalance_target": { "label": "Rebalance Center", "step": "Open the channel in the Rebalance Center and check target, cap and the last attempts." },
       "rebalance_target_disable": { "label": "Rebalance Center", "step": "Turn the channel off as a rebalance target until the paid lot sells." },
       "loop_in": { "label": "Loop In", "step": "Loop In of {{amount}} sat with the last hop at this peer (amount bounded by {{limit}}). Quote on click only: it calls an external service and includes the fee the peer charges to receive." },
-      "loopout_brln": { "label": "Loop Out BRLN", "step": "Send {{amount}} sat out of the {{sources}} full source channels with Loop Out BRLN, capped at {{cap}} ppm and leaving {{reserve}}% local in each. The form opens filled in; check the preview before you run it." },
+      "loopout_brln": { "label": "Loop Out BRLN", "step": "Send {{amount}} sat out of the full source channels ({{sources}}) with Loop Out BRLN, capped at {{cap}} ppm and leaving {{reserve}}% local in each. The form opens filled in; check the preview before you run it." },
       "econ_override": { "label": "Raise the cap", "step": "Try econ ratio {{ratio}} on this channel: new cap {{cap}} ppm, {{margin}}% margin left over the sale price." },
       "econ_override_lower": { "label": "Lower the cap", "step": "The rebalance may pay up to {{currentCap}} ppm here (econ ratio {{currentRatio}}), almost the fee itself, so no margin is left whatever the price does. Try econ ratio {{ratio}} in the Rebalance Center: cap {{cap}} ppm, under the floor the refill cost implies." },
       "open_channel": { "label": "Lightning Ops", "step": "Preview a new channel with this peer in Lightning Ops." },

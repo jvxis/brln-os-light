@@ -90,6 +90,9 @@ func TestInsightRecycleCapitalWhenCycleBeatsRebalance(t *testing.T) {
 	if ev["cycle_cost_ppm"].Value != float64(cyclePpm) || ev["cycle_cost_ppm"].Compare != 2300 {
 		t.Fatalf("cycle evidence = %+v", ev["cycle_cost_ppm"])
 	}
+	if ev["sources_count"].Value != 2 || ev["loopout_sample_sat"].Value != 27_200_000 {
+		t.Fatalf("evidence = %+v / %+v", ev["sources_count"], ev["loopout_sample_sat"])
+	}
 	if ev["sources_excess_sat"].Value != float64(available) || ev["loopout_realized_ppm"].Value != 784 {
 		t.Fatalf("evidence = %+v / %+v", ev["sources_excess_sat"], ev["loopout_realized_ppm"])
 	}

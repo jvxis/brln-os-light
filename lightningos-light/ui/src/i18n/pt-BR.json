@@ -6807,7 +6807,9 @@
       "peer_fee_share_30d": "parcela da receita do nó vinda deste peer (30d)",
       "open_fee_sat": "abertura de canal hoje",
       "loopout_realized_ppm": "pago nos seus jobs de Loop Out BRLN",
+      "loopout_sample_sat": "enviado nesses jobs",
       "sources_excess_sat": "excedente nas fontes cheias",
+      "sources_count": "canais fonte cheios",
       "sold_7d_sat": "vendido (7d)",
       "cycle_cost_ppm": "custo do ciclo (saída + abertura)",
       "hours_to_drain": "horas até esvaziar",
@@ -6829,14 +6831,14 @@
         "target": "alvo {{value}}",
         "cap": "teto {{value}}",
         "min": "mínimo {{value}}",
-        "max": "máximo {{value}}"
+        "max": "máximo {{value}}", "rebalance": "rebalance {{value}}"
       }
     },
     "tool": {
       "rebalance_target": { "label": "Rebalance Center", "step": "Abrir o canal no Rebalance Center e conferir alvo, teto e as últimas tentativas." },
       "rebalance_target_disable": { "label": "Rebalance Center", "step": "Desligar o canal como alvo de rebalance até o lote pago vender." },
       "loop_in": { "label": "Loop In", "step": "Loop In de {{amount}} sat com último salto neste peer (montante limitado por {{limit}}). Cotação só por clique: chama um serviço externo e inclui a fee que o peer cobra para receber." },
-      "loopout_brln": { "label": "Loop Out BRLN", "step": "Tirar {{amount}} sat dos {{sources}} canais fonte cheios com o Loop Out BRLN, com teto de {{cap}} ppm e deixando {{reserve}}% de saldo local em cada um. O formulário abre preenchido; confira a prévia antes de executar." },
+      "loopout_brln": { "label": "Loop Out BRLN", "step": "Tirar {{amount}} sat dos canais fonte cheios ({{sources}}) com o Loop Out BRLN, com teto de {{cap}} ppm e deixando {{reserve}}% de saldo local em cada um. O formulário abre preenchido; confira a prévia antes de executar." },
       "econ_override": { "label": "Subir o teto", "step": "Tentar econ ratio {{ratio}} neste canal: teto novo {{cap}} ppm, sobra {{margin}}% sobre o preço de venda." },
       "econ_override_lower": { "label": "Baixar o teto", "step": "O rebalance pode pagar até {{currentCap}} ppm aqui (econ ratio {{currentRatio}}), quase a própria fee, então não sobra margem faça o preço o que fizer. Tentar econ ratio {{ratio}} no Rebalance Center: teto {{cap}} ppm, abaixo do piso que o custo de reposição implica." },
       "open_channel": { "label": "Lightning Ops", "step": "Fazer o preview de um canal novo com este peer no Lightning Ops." },

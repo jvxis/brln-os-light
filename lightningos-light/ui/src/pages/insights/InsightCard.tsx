@@ -29,6 +29,7 @@ const KIND_ACCENT: Record<InsightItem['kind'], string> = {
   abrir_canal: 'bg-violet-400',
   preco_fora: 'bg-rose-400',
   desconto_entrada: 'bg-teal-400',
+  reciclar_capital: 'bg-cyan-400',
   bloqueio_esperado: 'bg-fog/40',
 }
 
@@ -68,6 +69,8 @@ export default function InsightCard({ item, teach, busy, formatNumber, formatRel
       reason: action.params?.reason,
       amount: action.params?.amount_sat ? formatNumber(Number(action.params.amount_sat)) : '',
       limit: limit ? t(`insights.card.amountLimit.${limit}` as any, { defaultValue: limit }) : '',
+      sources: action.params?.sources,
+      reserve: action.params?.min_local_percent,
       defaultValue: action.tool,
     })
   }

@@ -8,7 +8,7 @@ type Props = {
   formatNumber: (value: number) => string
 }
 
-const compareKind = (key: string): 'target' | 'cap' | 'min' | 'max' => {
+const compareKind = (key: string): 'target' | 'cap' | 'min' | 'max' | 'rebalance' => {
   switch (key) {
     case 'local_pct':
     case 'hours_to_drain':
@@ -16,6 +16,9 @@ const compareKind = (key: string): 'target' | 'cap' | 'min' | 'max' => {
     case 'rebal_cost_ppm_7d':
     case 'sell_ppm_7d':
       return 'cap'
+    case 'cycle_cost_ppm':
+      // Judged against what the rebalance pays: below it is the good side.
+      return 'rebalance'
     case 'lot_sold_pct':
     case 'assisted_fee_30d_sat':
       return 'max'
@@ -77,7 +80,7 @@ export default function EvidenceWidget({ evidence, teach, formatNumber }: Props)
     const valuePct = Math.max(2, Math.min(100, (evidence.value / scale) * 100))
     const markerPct = Math.max(0, Math.min(100, ((evidence.compare as number) / scale) * 100))
     const over = evidence.value > (evidence.compare as number)
-    const barClass = compareKind(evidence.key) === 'max' ? (over ? 'bg-rose-400/80' : 'bg-emerald-400/80') : over ? 'bg-emerald-400/80' : 'bg-amber-400/80'
+    const barClass = compareKind(evidence.key) === 'max' || compareKind(evidence.key) === 'rebalance' ? (over ? 'bg-rose-400/80' : 'bg-emerald-400/80') : over ? 'bg-emerald-400/80' : 'bg-amber-400/80'
     return (
       <div className="min-w-0 space-y-1">
         <div className="flex items-baseline justify-between gap-2 text-[11px]">

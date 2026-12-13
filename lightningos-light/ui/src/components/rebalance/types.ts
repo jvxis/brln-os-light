@@ -41,6 +41,7 @@ export type RebalanceConfig = {
   stock_gate_enabled: boolean
   realized_price_cap_enabled: boolean
   peer_fee_as_cost_enabled: boolean
+  demand_event_mode: 'off' | 'shadow'
   stock_gate_min_stock_pct: number
   stock_gate_cover_days: number
   discovery_steps: number
@@ -435,6 +436,8 @@ export type RebalanceChannel = {
   eligible_as_manual_target: boolean
   autopilot_reason?: string
   autopilot_reason_at?: string
+  unmet_demand_24h_htlcs?: number
+  unmet_demand_24h_fee_sat?: number
   eligible_as_source: boolean
   protected_liquidity_sat: number
   effective_protected_sat: number

@@ -414,6 +414,10 @@ type RebalanceConfig struct {
 	DiscoveryDailyBudgetSat               int64   `json:"discovery_daily_budget_sat"`
 	RealizedPriceCapEnabled               bool    `json:"realized_price_cap_enabled"`
 	PeerFeeAsCostEnabled                  bool    `json:"peer_fee_as_cost_enabled"`
+	// DemandEventMode says what the autopilot does when a forward fails for
+	// lack of balance on the outgoing channel: "off" ignores it, "shadow"
+	// records it with the next scan's decision. See rebalance_demand_events.go.
+	DemandEventMode                       string  `json:"demand_event_mode"`
 	BudgetMode                            string  `json:"budget_mode"`
 	BudgetUnlimited                       bool    `json:"budget_unlimited"`
 	BudgetAutoOnly                        bool    `json:"budget_auto_only"`
@@ -1209,6 +1213,11 @@ type RebalanceChannel struct {
 	// AutopilotReasonAt is that scan's time when the reason came from it.
 	AutopilotReason       string  `json:"autopilot_reason,omitempty"`
 	AutopilotReasonAt     string  `json:"autopilot_reason_at,omitempty"`
+	// Unmet demand recorded in the last 24h (demand_event_mode other than
+	// off): forwards that failed for lack of balance on this channel and the
+	// fee they would have paid, retries included.
+	UnmetDemand24hHTLCs   int     `json:"unmet_demand_24h_htlcs,omitempty"`
+	UnmetDemand24hFeeSat  int64   `json:"unmet_demand_24h_fee_sat,omitempty"`
 	DrainedRetest         bool    `json:"drained_retest"`
 	FeeCapReferencePpm    int64   `json:"fee_cap_reference_ppm"`
 	DrainRateSatPerHour   int64   `json:"drain_rate_sat_per_hour"`
@@ -1695,6 +1704,10 @@ type RebalanceService struct {
 	healthSignals30dCache      rebalanceHealthSignals30d
 	healthSignals30dRefreshing bool
 
+	// Unmet demand seen since the last scan, per channel; written at the next
+	// scan (rebalance_demand_events.go).
+	demandEpisodes map[uint64]*rebalanceDemandEpisode
+
 	// Cache curto de ListChannels para evitar saturação de gRPC quando
 	// múltiplos jobs (cooldown-probe burst, auto-restart watch, auto-scan)
 	// chamam ListChannels concorrentemente. Sem isso, 5+ chamadas simultâneas
@@ -1798,6 +1811,7 @@ func defaultRebalanceConfig() RebalanceConfig {
 		DiscoveryDailyBudgetSat:                discoveryDailyBudgetSatDefault,
 		RealizedPriceCapEnabled:                false,
 		PeerFeeAsCostEnabled:                   false,
+		DemandEventMode:                        rebalanceDemandEventModeOff,
 		BudgetMode:                             rebalanceBudgetModeHybridRevenue,
 		BudgetUnlimited:                        false,
 		BudgetAutoOnly:                         true,
@@ -2456,6 +2470,7 @@ func normalizeRebalanceConfig(cfg RebalanceConfig) RebalanceConfig {
 	if cfg.DiscoveryDailyBudgetSat < 0 || cfg.DiscoveryDailyBudgetSat > discoveryDailyBudgetSatMax {
 		cfg.DiscoveryDailyBudgetSat = discoveryDailyBudgetSatDefault
 	}
+	cfg.DemandEventMode = normalizeRebalanceDemandEventMode(cfg.DemandEventMode)
 	cfg.SovereignLowSuccessMinRate = normalizeRatioConfig(cfg.SovereignLowSuccessMinRate, def.SovereignLowSuccessMinRate, 1)
 	cfg.SovereignLowSuccessMinProfitCostRatio = normalizeRatioConfig(cfg.SovereignLowSuccessMinProfitCostRatio, def.SovereignLowSuccessMinProfitCostRatio, 0)
 	cfg.SovereignBudgetEfficiencyMinRatio = normalizeRatioConfig(cfg.SovereignBudgetEfficiencyMinRatio, def.SovereignBudgetEfficiencyMinRatio, 0)
@@ -4207,6 +4222,9 @@ func (s *RebalanceService) runAutoScan() {
 		if err := s.persistRebalanceScanSkips(persistCtx, scanAt, limitedSkipped); err != nil && s.logger != nil {
 			s.logger.Printf("rebalance scan skips persist failed: %v", err)
 		}
+		// Off the scan's path: it reads the channel list again and must not
+		// delay the next scan.
+		go s.resolveDemandEpisodes(cfg.DemandEventMode, scanAt, scanStatus)
 	}()
 
 	revenueByChannel, _ := s.fetchChannelRevenue7d(ctx)
@@ -13771,6 +13789,8 @@ end $$;
     add column if not exists auto_target_idle_up_days integer not null default 0;
   alter table rebalance_config
     add column if not exists peer_fee_as_cost_enabled boolean not null default false;
+  alter table rebalance_config
+    add column if not exists demand_event_mode text not null default 'off';
 
   alter table if exists rebalance_channel_settings
     add column if not exists manual_restart_enabled boolean not null default false;
@@ -14118,6 +14138,9 @@ create table if not exists rebalance_config_snapshots (
 	if err := ensureChannelAutomationSchema(ctx, s.db); err != nil {
 		return err
 	}
+	if err := s.ensureDemandEventSchema(ctx); err != nil {
+		return err
+	}
 	if !configExists {
 		return s.upsertConfig(ctx, normalizeRebalanceConfig(defaultRebalanceConfig()))
 	}
@@ -14147,7 +14170,7 @@ func (s *RebalanceService) loadConfig(ctx context.Context) (RebalanceConfig, err
     auto_target_up_sellthrough_factor, auto_target_down_sellthrough_factor, auto_target_max_downs_per_cycle,
     daily_budget_min_sat, daily_budget_base_days, sovereign_budget_efficiency_autofee_aligned, keepalive_refill_enabled, keepalive_refill_after_hours, keepalive_refill_pct, source_routeability_quarantine_hours,
     stock_gate_enabled, stock_gate_min_stock_pct, stock_gate_cover_days, discovery_steps, discovery_ceiling_pct, discovery_daily_budget_sat,
-    realized_price_cap_enabled, auto_target_idle_up_days, peer_fee_as_cost_enabled
+    realized_price_cap_enabled, auto_target_idle_up_days, peer_fee_as_cost_enabled, demand_event_mode
   from rebalance_config where id=$1`, rebalanceConfigID)
 
 	cfg := defaultRebalanceConfig()
@@ -14258,6 +14281,7 @@ func (s *RebalanceService) loadConfig(ctx context.Context) (RebalanceConfig, err
 		&cfg.RealizedPriceCapEnabled,
 		&cfg.AutoTargetIdleUpDays,
 		&cfg.PeerFeeAsCostEnabled,
+		&cfg.DemandEventMode,
 	)
 	if err != nil {
 		return cfg, err
@@ -14286,9 +14310,9 @@ func (s *RebalanceService) upsertConfig(ctx context.Context, cfg RebalanceConfig
     auto_target_up_sellthrough_factor, auto_target_down_sellthrough_factor, auto_target_max_downs_per_cycle,
     daily_budget_min_sat, daily_budget_base_days, sovereign_budget_efficiency_autofee_aligned, keepalive_refill_enabled, keepalive_refill_after_hours, keepalive_refill_pct, source_routeability_quarantine_hours,
     stock_gate_enabled, stock_gate_min_stock_pct, stock_gate_cover_days, discovery_steps, discovery_ceiling_pct, discovery_daily_budget_sat,
-    realized_price_cap_enabled, auto_target_idle_up_days, peer_fee_as_cost_enabled,
+    realized_price_cap_enabled, auto_target_idle_up_days, peer_fee_as_cost_enabled, demand_event_mode,
     updated_at
-  ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68,$69,$70,$71,$72,$73,$74,$75,$76,$77,$78,$79,$80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$90,$91,$92,$93,$94,$95,$96,$97,$98,$99,$100,$101,$102,$103,$104,$105,$106,$107,now())
+  ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68,$69,$70,$71,$72,$73,$74,$75,$76,$77,$78,$79,$80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$90,$91,$92,$93,$94,$95,$96,$97,$98,$99,$100,$101,$102,$103,$104,$105,$106,$107,$108,now())
    on conflict (id) do update set
     auto_enabled = excluded.auto_enabled,
     scheduler_mode = excluded.scheduler_mode,
@@ -14396,6 +14420,7 @@ func (s *RebalanceService) upsertConfig(ctx context.Context, cfg RebalanceConfig
     realized_price_cap_enabled = excluded.realized_price_cap_enabled,
     auto_target_idle_up_days = excluded.auto_target_idle_up_days,
     peer_fee_as_cost_enabled = excluded.peer_fee_as_cost_enabled,
+    demand_event_mode = excluded.demand_event_mode,
     updated_at = now()
   `, rebalanceConfigID, cfg.AutoEnabled, cfg.SchedulerMode, cfg.SovereignCandidateScope, cfg.SovereignMaxJobsPerCycle, cfg.SovereignMinExpectedProfitSat, cfg.SovereignLowSuccessMinRate, cfg.SovereignLowSuccessMinProfitCostRatio, cfg.SovereignBudgetEfficiencyMinRatio, cfg.SovereignRouteDeadSourceShare, cfg.SovereignRiskScoreFloor, cfg.ScanIntervalSec, cfg.DeadbandPct, cfg.SourceMinLocalPct, cfg.EconRatio, cfg.EconRatioMaxPpm, cfg.FeeLimitPpm, cfg.LostProfit, cfg.FailTolerancePpm, cfg.ROIMin, cfg.DailyBudgetPct, cfg.BudgetMode, cfg.BudgetUnlimited, cfg.BudgetAutoOnly, cfg.ManualReserveEnabled, cfg.ManualReserveMode, cfg.ManualReserveValue, cfg.MaxConcurrent,
 		cfg.MinAmountSat, cfg.MaxAmountSat, cfg.MinSplitEnabled, cfg.MinProbeSat, cfg.MinExecuteSat, cfg.MppEnabled, cfg.MppMaxShards, cfg.MppParallelism, cfg.MppMinShardSat, cfg.MppRoundTimeoutSec, cfg.MppAutoOnly, cfg.FeeLadderSteps, cfg.AmountProbeSteps, cfg.AmountProbeAdaptive, cfg.AttemptTimeoutSec, cfg.RebalanceTimeoutSec, cfg.ManualRestartWatch, cfg.CooldownProbeEnabled, cfg.MissionControlHalfLifeSec, cfg.PaybackModeFlags, cfg.FreshPaidLiquidityLockEnabled, cfg.FreshPaidLiquidityLockHours, cfg.UnlockDays, cfg.CriticalReleasePct, cfg.CriticalMinSources, cfg.CriticalMinAvailableSats, cfg.CriticalCycles, cfg.RebalanceCostFloorPpm, cfg.SourceMinPaybackProgress, cfg.MissionControlReinforce, cfg.GainModelVersion, cfg.VelocityWeight, cfg.AutofeeSettlingWindowSec, cfg.AutofeeSettlingMultiplier, cfg.DelegatedFastPathEnabled, cfg.DelegatedFastPathStrictPayback, cfg.SovereignAttributionWindowHours, cfg.SovereignSlowSellerWindowHours, cfg.SovereignTargetSourceQuarantineHours, cfg.SovereignStructuralCooldownRepeatHours, cfg.SovereignExplorationSlotPct, cfg.SovereignSourceOpportunityCostEnabled, cfg.SovereignSlowSellerEnabled, cfg.SovereignGainV3ColdStartPct, cfg.FastPathMaxTimeoutSec, cfg.SovereignTopBucketPct, cfg.ManualRestartIgnoreEconomicGates, cfg.Profile,
@@ -14403,7 +14428,7 @@ func (s *RebalanceService) upsertConfig(ctx context.Context, cfg RebalanceConfig
 		cfg.AutoTargetUpSellThroughFactor, cfg.AutoTargetDownSellThroughFactor, cfg.AutoTargetMaxDownsPerCycle,
 		cfg.DailyBudgetMinSat, cfg.DailyBudgetBaseDays, cfg.SovereignEfficiencyAutofeeAligned, cfg.KeepaliveRefillEnabled, cfg.KeepaliveRefillAfterHours, cfg.KeepaliveRefillPct, cfg.SourceRouteabilityQuarantineHours,
 		cfg.StockGateEnabled, cfg.StockGateMinStockPct, cfg.StockGateCoverDays, cfg.DiscoverySteps, cfg.DiscoveryCeilingPct, cfg.DiscoveryDailyBudgetSat,
-		cfg.RealizedPriceCapEnabled, cfg.AutoTargetIdleUpDays, cfg.PeerFeeAsCostEnabled,
+		cfg.RealizedPriceCapEnabled, cfg.AutoTargetIdleUpDays, cfg.PeerFeeAsCostEnabled, cfg.DemandEventMode,
 	)
 	if err != nil {
 		return err
@@ -16768,6 +16793,15 @@ func (s *RebalanceService) Channels(ctx context.Context) ([]RebalanceChannel, er
 		result = append(result, snapshot)
 	}
 	s.annotateAutopilotReasons(cfg, result)
+	if normalizeRebalanceDemandEventMode(cfg.DemandEventMode) != rebalanceDemandEventModeOff {
+		demand := s.fetchDemandSummary24h(ctx)
+		for i := range result {
+			if sum, ok := demand[result[i].ChannelID]; ok {
+				result[i].UnmetDemand24hHTLCs = sum.HTLCs
+				result[i].UnmetDemand24hFeeSat = sum.PotentialFeeSat
+			}
+		}
+	}
 	return result, nil
 }
 

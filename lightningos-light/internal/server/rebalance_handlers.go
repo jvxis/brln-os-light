@@ -60,6 +60,7 @@ type rebalanceConfigPayload struct {
 	DiscoveryDailyBudgetSat                *int64   `json:"discovery_daily_budget_sat,omitempty"`
 	RealizedPriceCapEnabled                *bool    `json:"realized_price_cap_enabled,omitempty"`
 	PeerFeeAsCostEnabled                   *bool    `json:"peer_fee_as_cost_enabled,omitempty"`
+	DemandEventMode                        *string  `json:"demand_event_mode,omitempty"`
 	BudgetMode                             *string  `json:"budget_mode,omitempty"`
 	BudgetUnlimited                        *bool    `json:"budget_unlimited,omitempty"`
 	BudgetAutoOnly                         *bool    `json:"budget_auto_only,omitempty"`
@@ -494,6 +495,9 @@ func applyRebalanceConfigPayload(cfg RebalanceConfig, payload rebalanceConfigPay
 	if payload.PeerFeeAsCostEnabled != nil {
 		cfg.PeerFeeAsCostEnabled = *payload.PeerFeeAsCostEnabled
 	}
+	if payload.DemandEventMode != nil {
+		cfg.DemandEventMode = normalizeRebalanceDemandEventMode(*payload.DemandEventMode)
+	}
 	if payload.DiscoveryDailyBudgetSat != nil {
 		cfg.DiscoveryDailyBudgetSat = *payload.DiscoveryDailyBudgetSat
 	}
@@ -684,6 +688,9 @@ func applyRebalanceConfigPayload(cfg RebalanceConfig, payload rebalanceConfigPay
 }
 
 func validateRebalanceConfigPayload(payload rebalanceConfigPayload) error {
+	if payload.DemandEventMode != nil && normalizeRebalanceDemandEventMode(*payload.DemandEventMode) != strings.TrimSpace(strings.ToLower(*payload.DemandEventMode)) {
+		return errors.New("demand_event_mode must be off or shadow")
+	}
 	if payload.SchedulerMode != nil && normalizeRebalanceSchedulerMode(*payload.SchedulerMode) != strings.TrimSpace(strings.ToLower(*payload.SchedulerMode)) {
 		return errors.New("scheduler_mode must be rules_auto, sovereign_shadow, or sovereign_live")
 	}
@@ -1125,6 +1132,29 @@ func (s *Server) handleRebalanceSovereignHistory(w http.ResponseWriter, r *http.
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"history": history})
+}
+
+// handleRebalanceDemandEvents lists the unmet-demand episodes recorded while
+// demand_event_mode is not off, newest first.
+func (s *Server) handleRebalanceDemandEvents(w http.ResponseWriter, r *http.Request) {
+	if s.rebalance == nil {
+		writeError(w, http.StatusServiceUnavailable, "rebalance unavailable")
+		return
+	}
+	limit := 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			limit = parsed
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	events, err := s.rebalance.DemandEvents(ctx, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events})
 }
 
 func (s *Server) handleRebalanceAutoTargetHistory(w http.ResponseWriter, r *http.Request) {

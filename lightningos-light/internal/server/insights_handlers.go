@@ -261,6 +261,29 @@ func (s *Server) collectInsights(ctx context.Context, svc *InsightsService, forc
 		in.LoopInstalled = state.Installed
 	}
 
+	if loopSvc, _ := s.loopOutBRLNService(); loopSvc != nil {
+		if installed, _, err := loopSvc.AppState(ctx); err == nil {
+			in.LoopOutBRLNKnown = true
+			in.LoopOutBRLNInstalled = installed
+		}
+		_, keyErr := loopSvc.strikeAPIKey()
+		in.LoopOutBRLNStrikeKnown = true
+		in.LoopOutBRLNStrikeConfigured = keyErr == nil
+		if jobs, err := loopSvc.ListJobs(ctx, 50); err == nil {
+			in.LoopOutBRLNRealizedPpm, in.LoopOutBRLNRealizedSat = insightLoopOutRealized(jobs)
+		}
+	}
+	if fees := closeManagerLoadBumpFeeRecommendation(ctx); fees != nil {
+		rate := fees.EconomyFee
+		if rate <= 0 {
+			rate = fees.HourFee
+		}
+		if rate > 0 {
+			in.OpenFeeKnown = true
+			in.OpenFeeSat = int64(rate) * insightOpenChannelVbytes
+		}
+	}
+
 	// Phase 2: measured outcomes reorder the rules before they run.
 	card, cardErr := svc.Scorecard(ctx)
 	if cardErr != nil {

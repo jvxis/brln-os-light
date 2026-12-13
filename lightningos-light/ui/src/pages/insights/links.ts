@@ -33,6 +33,16 @@ export const insightActionHash = (item: InsightItem, action: InsightAction) => {
         : paramsHash('lightning-ops', { channel_point: point, peer_pubkey: pubkey, amount_sat: action.params?.amount_sat, section: 'open-channel-section' })
     case 'close_channel':
       return paramsHash('lightning-ops', { channel_point: point, section: 'close-channel-section' })
+    case 'loopout_brln':
+      // The Loop Out BRLN form reads these and fills itself in; nothing runs
+      // until the operator checks the preview and confirms.
+      return paramsHash('loop-out-brln', {
+        total_sat: action.params?.amount_sat,
+        max_fee_ppm: action.params?.cap_ppm,
+        min_local_percent: action.params?.min_local_percent,
+        channels: action.params?.channel_ids,
+        strike_return: action.params?.strike_return,
+      })
     case 'loop_in':
       return paramsHash('lightning-loop', { direction: 'in', amount_sat: action.params?.amount_sat, last_hop: action.params?.last_hop_pubkey })
     default:
@@ -65,6 +75,8 @@ export const insightSourceHash = (source: string) => {
       return '#fee-center'
     case 'open_candidates':
       return '#new-channels'
+    case 'loopout_brln':
+      return '#loop-out-brln'
     default:
       return '#insights'
   }

@@ -50,6 +50,9 @@ func (s *Server) initHTLCManager() {
 		s.logger.Printf("%s", s.htlcManagerErr)
 		return
 	}
+	if s.rebalance != nil {
+		svc.SetUnmetDemandSink(s.rebalance.NoteUnmetDemand)
+	}
 	svc.Start()
 
 	s.htlcManager = svc

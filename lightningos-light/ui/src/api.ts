@@ -777,7 +777,7 @@ export type InsightEvidence = {
 
 export type InsightAction = {
   step: number
-  tool: 'rebalance_target' | 'loop_in' | 'econ_override' | 'open_channel' | 'close_channel' | 'autofee_review' | 'set_fee' | 'use_as_source' | 'none'
+  tool: 'rebalance_target' | 'loop_in' | 'econ_override' | 'open_channel' | 'close_channel' | 'autofee_review' | 'set_fee' | 'use_as_source' | 'loopout_brln' | 'none'
   params?: Record<string, string>
 }
 
@@ -785,7 +785,7 @@ export type InsightGuard = { code: string; passed: boolean; advisory?: boolean }
 
 export type InsightItem = {
   id: string
-  kind: 'repor_vendedor' | 'mais_capacidade' | 'parar_compra' | 'capital_parado' | 'abrir_canal' | 'preco_fora' | 'bloqueio_esperado' | 'desconto_entrada'
+  kind: 'repor_vendedor' | 'mais_capacidade' | 'parar_compra' | 'capital_parado' | 'abrir_canal' | 'preco_fora' | 'bloqueio_esperado' | 'desconto_entrada' | 'reciclar_capital'
   rule: string
   priority: number
   confidence: 'high' | 'medium' | 'low'
@@ -1598,6 +1598,7 @@ export const updateRebalanceConfig = (payload: {
   stock_gate_enabled?: boolean
   realized_price_cap_enabled?: boolean
   peer_fee_as_cost_enabled?: boolean
+  demand_event_mode?: string
   stock_gate_min_stock_pct?: number
   stock_gate_cover_days?: number
   discovery_steps?: number

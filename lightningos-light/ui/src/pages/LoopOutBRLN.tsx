@@ -24,6 +24,7 @@ import {
 } from '../api'
 import loopOutBRLNIcon from '../assets/apps/loopout-brln.png'
 import { getLocale } from '../i18n'
+import { readHashParams } from './insights/links'
 
 type SourceChannel = {
   channel_id?: number
@@ -101,6 +102,32 @@ export default function LoopOutBRLN() {
   const [password, setPassword] = useState('')
   const selectedJobIDRef = useRef<number | null>(null)
   const translationRef = useRef(t)
+  const [prefilled, setPrefilled] = useState(false)
+
+  // A link from Insights carries a ready plan in the hash. It only fills the
+  // form: the preview and the password confirmation are still the operator's.
+  useEffect(() => {
+    const params = readHashParams('loop-out-brln')
+    const digits = (key: string) => {
+      const value = (params.get(key) || '').trim()
+      return /^\d+$/.test(value) ? value : ''
+    }
+    const total = digits('total_sat')
+    if (!total) return
+    setTab('new')
+    setTotalSat(total)
+    const cap = digits('max_fee_ppm')
+    if (cap) setMaxFeePPM(cap)
+    const reserve = digits('min_local_percent')
+    if (reserve && Number(reserve) < 100) setMinLocalPercent(reserve)
+    const ids = (params.get('channels') || '').split(',').map((id) => id.trim()).filter((id) => /^\d+$/.test(id))
+    if (ids.length > 0) {
+      setSourceMode('manual')
+      setSelectedChannels(new Set(ids))
+    }
+    if (params.get('strike_return') === '1') setStrikeReturnEnabled(true)
+    setPrefilled(true)
+  }, [])
 
   const load = useCallback(async (silent = false) => {
     try {
@@ -450,6 +477,9 @@ export default function LoopOutBRLN() {
         <button className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition ${tab === 'history' ? 'bg-glow text-ink shadow-[0_8px_24px_rgba(34,211,238,.12)]' : 'text-fog/55 hover:bg-white/5 hover:text-fog'}`} type="button" onClick={() => setTab('history')}><HistoryIcon />{t('loopOutBrln.history')}<span className={`rounded-full px-1.5 py-0.5 text-[10px] ${tab === 'history' ? 'bg-ink/15' : 'bg-white/5'}`}>{jobs.length}</span></button>
       </div>
 
+      {tab === 'new' && prefilled && (
+        <div className="rounded-2xl border border-cyan-300/25 bg-cyan-400/10 px-4 py-3 text-sm text-fog">{t('loopOutBrln.prefilledFromInsights')}</div>
+      )}
       {tab === 'new' && (
         <form className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,.72fr)]" onSubmit={requestPreview}>
           <div className="section-card space-y-8">

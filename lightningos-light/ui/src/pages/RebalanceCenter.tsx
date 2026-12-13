@@ -258,6 +258,7 @@ export default function RebalanceCenter() {
     stock_gate_enabled: raw.stock_gate_enabled ?? false,
     realized_price_cap_enabled: raw.realized_price_cap_enabled ?? false,
     peer_fee_as_cost_enabled: raw.peer_fee_as_cost_enabled ?? false,
+    demand_event_mode: raw.demand_event_mode === 'shadow' ? 'shadow' : 'off',
     stock_gate_min_stock_pct: typeof raw.stock_gate_min_stock_pct === 'number' && raw.stock_gate_min_stock_pct > 0 ? raw.stock_gate_min_stock_pct : 10,
     stock_gate_cover_days: typeof raw.stock_gate_cover_days === 'number' && raw.stock_gate_cover_days >= 0 ? raw.stock_gate_cover_days : 3,
     discovery_steps: typeof raw.discovery_steps === 'number' && raw.discovery_steps > 0 ? raw.discovery_steps : 0,
@@ -350,6 +351,7 @@ export default function RebalanceCenter() {
       stock_gate_enabled: cfg.stock_gate_enabled,
       realized_price_cap_enabled: cfg.realized_price_cap_enabled,
       peer_fee_as_cost_enabled: cfg.peer_fee_as_cost_enabled,
+      demand_event_mode: cfg.demand_event_mode,
       stock_gate_min_stock_pct: cfg.stock_gate_min_stock_pct,
       stock_gate_cover_days: cfg.stock_gate_cover_days,
       discovery_steps: cfg.discovery_steps,
@@ -444,6 +446,7 @@ export default function RebalanceCenter() {
       stock_gate_enabled: cfg.stock_gate_enabled ?? false,
       realized_price_cap_enabled: cfg.realized_price_cap_enabled ?? false,
       peer_fee_as_cost_enabled: cfg.peer_fee_as_cost_enabled ?? false,
+      demand_event_mode: cfg.demand_event_mode === 'shadow' ? 'shadow' : 'off',
       stock_gate_min_stock_pct: cfg.stock_gate_min_stock_pct ?? 10,
       stock_gate_cover_days: cfg.stock_gate_cover_days ?? 3,
       discovery_steps: cfg.discovery_steps ?? 0,
@@ -896,6 +899,7 @@ export default function RebalanceCenter() {
           stock_gate_enabled: config.stock_gate_enabled,
           realized_price_cap_enabled: config.realized_price_cap_enabled,
           peer_fee_as_cost_enabled: config.peer_fee_as_cost_enabled,
+          demand_event_mode: config.demand_event_mode,
           stock_gate_min_stock_pct: Math.max(1, Math.min(50, Number(config.stock_gate_min_stock_pct) || 10)),
           stock_gate_cover_days: Math.max(0, Math.min(14, Math.round(Number(config.stock_gate_cover_days) || 0))),
           discovery_steps: Math.max(0, Math.min(4, Math.round(Number(config.discovery_steps) || 0))),
@@ -1085,6 +1089,7 @@ export default function RebalanceCenter() {
         stock_gate_enabled: config.stock_gate_enabled,
         realized_price_cap_enabled: config.realized_price_cap_enabled,
         peer_fee_as_cost_enabled: config.peer_fee_as_cost_enabled,
+        demand_event_mode: config.demand_event_mode,
         stock_gate_min_stock_pct: Math.max(1, Math.min(50, Number(config.stock_gate_min_stock_pct) || 10)),
         stock_gate_cover_days: Math.max(0, Math.min(14, Math.round(Number(config.stock_gate_cover_days) || 0))),
         discovery_steps: Math.max(0, Math.min(4, Math.round(Number(config.discovery_steps) || 0))),
@@ -1143,6 +1148,7 @@ export default function RebalanceCenter() {
           stock_gate_enabled: normalizedSaved.stock_gate_enabled,
           realized_price_cap_enabled: normalizedSaved.realized_price_cap_enabled,
           peer_fee_as_cost_enabled: normalizedSaved.peer_fee_as_cost_enabled,
+          demand_event_mode: normalizedSaved.demand_event_mode,
           stock_gate_min_stock_pct: normalizedSaved.stock_gate_min_stock_pct,
           stock_gate_cover_days: normalizedSaved.stock_gate_cover_days,
           discovery_steps: normalizedSaved.discovery_steps,
@@ -3088,6 +3094,14 @@ export default function RebalanceCenter() {
                 />
                 <span>{t('rebalanceCenter.settings.peerFeeAsCostEnabled')}</span>
               </label>
+              <label className="checkbox-card min-h-[72px]" title={t('rebalanceCenter.settingsHints.demandEventShadow')}>
+                <input
+                  type="checkbox"
+                  checked={config.demand_event_mode === 'shadow'}
+                  onChange={(e) => setConfig({ ...config, demand_event_mode: e.target.checked ? 'shadow' : 'off' })}
+                />
+                <span>{t('rebalanceCenter.settings.demandEventShadow')}</span>
+              </label>
               <label className="checkbox-card min-h-[72px]" title={t('rebalanceCenter.settingsHints.sovereignBudgetEfficiencyAutofeeAligned')}>
                 <input
                   type="checkbox"
@@ -4539,6 +4553,7 @@ export default function RebalanceCenter() {
                   channel={ch}
                   config={serverConfig}
                   bypass={channelAutoBypassCostGate(ch)}
+                  manualBlockedReason={ch.eligible_as_manual_target ? undefined : `${t(`rebalanceCenter.manualDisabled.${manualRebalanceReason(ch, config?.deadband_pct ?? 0)}`, { budget: ch.fee_budget_ppm })} ${t('rebalanceCenter.manualDisabled.review')}`}
                   onAuto={(enabled) => void handleToggleChannelAuto(ch, enabled)}
                   onRestart={(enabled) => void handleManualRestartToggle(ch, enabled)}
                   onBypass={(enabled) => void handleAutoBypassCostGateToggle(ch, enabled)}
@@ -4776,6 +4791,7 @@ export default function RebalanceCenter() {
                       channel={ch}
                       config={serverConfig}
                       bypass={channelAutoBypassCostGate(ch)}
+                      manualBlockedReason={ch.eligible_as_manual_target ? undefined : `${t(`rebalanceCenter.manualDisabled.${manualRebalanceReason(ch, config?.deadband_pct ?? 0)}`, { budget: ch.fee_budget_ppm })} ${t('rebalanceCenter.manualDisabled.review')}`}
                       onAuto={(enabled) => void handleToggleChannelAuto(ch, enabled)}
                       onRestart={(enabled) => void handleManualRestartToggle(ch, enabled)}
                       onBypass={(enabled) => void handleAutoBypassCostGateToggle(ch, enabled)}

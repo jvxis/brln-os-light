@@ -251,7 +251,17 @@ type insightsInput struct {
 	// RuleWeights come from the measured outcomes (phase 2): a rule that keeps
 	// missing drops in the order, one that keeps landing rises. Absent = 1.
 	RuleWeights map[string]float64
-	scale       insightScale // filled by buildInsights from the ranking
+	// Recycle capital (R9): the Loop Out BRLN app state, what its finished
+	// jobs on this node paid, and today's cost of a channel open.
+	LoopOutBRLNKnown            bool
+	LoopOutBRLNInstalled        bool
+	LoopOutBRLNStrikeKnown      bool
+	LoopOutBRLNStrikeConfigured bool
+	LoopOutBRLNRealizedPpm      int64
+	LoopOutBRLNRealizedSat      int64
+	OpenFeeSat                  int64
+	OpenFeeKnown                bool
+	scale                       insightScale // filled by buildInsights from the ranking
 }
 
 type insightChannel struct {
@@ -294,6 +304,15 @@ func buildInsights(in insightsInput, now time.Time) []Insight {
 		}
 	}
 
+	recyclePool := insightRecycleSources(channels, sellerFloor, in.scale)
+	var nodeFee30d int64
+	peerFee30d := map[string]int64{}
+	for i := range channels {
+		nodeFee30d += channels[i].rank.ForwardFee30dSat
+		peerFee30d[strings.ToLower(strings.TrimSpace(channels[i].rank.PeerPubkey))] += channels[i].rank.ForwardFee30dSat
+	}
+	recycles := make([]Insight, 0, 4)
+
 	out := make([]Insight, 0, 16)
 	for i := range channels {
 		ch := &channels[i]
@@ -308,6 +327,9 @@ func buildInsights(in insightsInput, now time.Time) []Insight {
 		}
 		if ins, ok := insightMoreCapacity(ch, now); ok {
 			out = append(out, ins)
+		}
+		if ins, ok := insightRecycleCapital(ch, in, recyclePool, peerFee30d, nodeFee30d, now); ok {
+			recycles = append(recycles, ins)
 		}
 		if ins, ok := insightStopBuying(ch, in.scale, now); ok {
 			out = append(out, ins)
@@ -335,6 +357,14 @@ func buildInsights(in insightsInput, now time.Time) []Insight {
 		opens = opens[:insightOpenMaxItems]
 	}
 	out = append(out, opens...)
+	// Every recycle card draws on the same sources, so only the few that pay
+	// most are shown.
+	sort.SliceStable(recycles, func(i, j int) bool { return recycles[i].ValueSatDay > recycles[j].ValueSatDay })
+	recycles = insightRecycleOnePerPeer(recycles)
+	if len(recycles) > insightOpenMaxItems {
+		recycles = recycles[:insightOpenMaxItems]
+	}
+	out = append(out, recycles...)
 	for i := range out {
 		out[i].Priority = insightPriorityWeighted(out[i], in.RuleWeights)
 		out[i].Status = insightStatusOpen
@@ -488,6 +518,8 @@ func insightKindFloor(kind string) float64 {
 	switch kind {
 	case insightKindRefillSeller:
 		return 500
+	case insightKindRecycleCapital:
+		return 450
 	case insightKindStopBuying:
 		return 400
 	case insightKindPriceOff:

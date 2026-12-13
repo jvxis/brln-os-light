@@ -520,6 +520,7 @@
     "eyebrow": "Controlled outbound liquidity",
     "subtitle": "Move Lightning balance to an external wallet in safe, traceable batches through a Lightning Address.",
     "loadFailed": "Failed to load Loop Out BRLN.",
+    "prefilledFromInsights": "Filled in from an Insights plan. Check the amounts, the source channels and the preview before you run it.",
     "previewFailed": "Could not validate this execution plan.",
     "started": "Loop started. You can close this page while it runs in the background.",
     "startFailed": "Failed to start Loop Out BRLN.",
@@ -6714,6 +6715,8 @@
       "idleHint": "Local balance ≥ 60% with no sales in 30 days."
     },
     "sources": {
+      "mempool": "Chain fee",
+      "loopout_brln": "Loop Out BRLN",
       "title": "Where the signals come from",
       "hint": "Insights creates no new data: it reads what these screens already compute. A hollow dot means the source has no recent reading, and the rules that depend on it stay silent.",
       "center": "Insights",
@@ -6737,6 +6740,7 @@
     "kind": {
       "repor_vendedor": { "label": "Refill", "title": "Refill {{alias}} by another tool" },
       "mais_capacidade": { "label": "Capacity", "title": "More capacity with {{alias}}" },
+      "reciclar_capital": { "label": "Recycle capital", "title": "Recycle capital into {{alias}}" },
       "parar_compra": { "label": "Stop buying", "title": "Stop buying for {{alias}}" },
       "capital_parado": { "label": "Idle capital", "title": "Idle capital in {{alias}}" },
       "abrir_canal": { "label": "Open channel", "title": "Open a channel with {{alias}}" },
@@ -6804,6 +6808,14 @@
       "autopilot_reason": "rebalance state",
       "turnover_7d": "capacity turned over (7d)",
       "capacity_sat": "capacity",
+      "peer_fee_share_30d": "share of node revenue from this peer (30d)",
+      "open_fee_sat": "channel open today",
+      "loopout_realized_ppm": "paid by your Loop Out BRLN jobs",
+      "loopout_sample_sat": "sent in those jobs",
+      "sources_excess_sat": "excess in full sources",
+      "sources_count": "full source channels",
+      "sold_7d_sat": "sold (7d)",
+      "cycle_cost_ppm": "cost of the cycle (exit + open)",
       "hours_to_drain": "hours to drain",
       "lot_sold_pct": "lot sold (7d)",
       "rebal_fee_7d_sat": "rebalance cost (7d)",
@@ -6823,13 +6835,14 @@
         "target": "target {{value}}",
         "cap": "cap {{value}}",
         "min": "minimum {{value}}",
-        "max": "maximum {{value}}"
+        "max": "maximum {{value}}", "rebalance": "rebalance {{value}}"
       }
     },
     "tool": {
       "rebalance_target": { "label": "Rebalance Center", "step": "Open the channel in the Rebalance Center and check target, cap and the last attempts." },
       "rebalance_target_disable": { "label": "Rebalance Center", "step": "Turn the channel off as a rebalance target until the paid lot sells." },
       "loop_in": { "label": "Loop In", "step": "Loop In of {{amount}} sat with the last hop at this peer (amount bounded by {{limit}}). Quote on click only: it calls an external service and includes the fee the peer charges to receive." },
+      "loopout_brln": { "label": "Loop Out BRLN", "step": "Send {{amount}} sat out of the full source channels ({{sources}}) with Loop Out BRLN, capped at {{cap}} ppm and leaving {{reserve}}% local in each. The form opens filled in; check the preview before you run it." },
       "econ_override": { "label": "Raise the cap", "step": "Try econ ratio {{ratio}} on this channel: new cap {{cap}} ppm, {{margin}}% margin left over the sale price." },
       "econ_override_lower": { "label": "Lower the cap", "step": "The rebalance may pay up to {{currentCap}} ppm here (econ ratio {{currentRatio}}), almost the fee itself, so no margin is left whatever the price does. Try econ ratio {{ratio}} in the Rebalance Center: cap {{cap}} ppm, under the floor the refill cost implies." },
       "open_channel": { "label": "Lightning Ops", "step": "Preview a new channel with this peer in Lightning Ops." },
@@ -6844,12 +6857,16 @@
       "magma_commitment": "no Magma commitment",
       "sell_covers_floor": "sale covers the AutoFee floor",
       "loop_installed": "Loop app installed",
+      "open_fee_known": "chain fee known (open cost included)",
+      "strike_connected": "Strike connected (automatic on-chain return)",
       "onchain_funds": "on-chain balance covers the Loop In",
       "parallel_channel_leaves_fast_path": "a second channel with the same peer leaves the rebalance fast path",
       "peer_funded_close_free": "peer funded the channel (closing costs us nothing)",
       "we_are_funder": "we funded the channel (the close fee is ours)"
     },
     "guardFailed": {
+      "open_fee_known": "chain fee unavailable: the open cost is not in the numbers",
+      "strike_connected": "Strike is not connected: the on-chain return is manual",
       "peer_funded_close_free": "we funded the channel (the close fee is ours)",
       "onchain_funds": "on-chain balance does not cover even the minimum lot"
     },
@@ -6928,6 +6945,7 @@
         "R5": { "name": "Open a new channel", "condition": "A New Channels candidate with score 60 or more, routed through at least three times in 30 days with volume above the node's threshold (1M on a large node), and no channel with that peer yet.", "action": "Open the candidate in New Channels, then preview the open in Lightning Ops.", "gone": "The channel is opened or the candidate leaves the list.", "example": "A peer the node paid to route through every week." },
         "R6": { "name": "Price out of line with the real price", "condition": "Fee 30% or more above the price the channel actually sells at while holding stock, or below the floor the rebalance cost implies.", "action": "Review in the Fee Center.", "gone": "Fee back within the band.", "example": "A channel priced at 1,300 ppm whose sales clear at 900 ppm." },
         "R8": { "name": "Inbound discount for a seller that cannot be refilled", "condition": "A top-selling sink at or under the reach-out level, with at least 5 sales in 7 days and no inbound discount, when AutoFee will not set one: inbound passive is off, or the channel's fee is pinned by hand.", "action": "Turn on inbound passive in the Fee Center, or set a negative inbound fee on the channel.", "gone": "A discount is in place, or the channel refills above the reach-out level.", "example": "A 10M channel at 1% local that sold 28k sat in 7 days but never found a rebalance route: a 700 ppm inbound discount let a similar one refill to 47% in a day." },
+        "R9": { "name": "Recycle capital: sold sats rest in the sources", "condition": "A top seller is below target, the rebalance is stuck or costs almost the sale price, there are source channels above the node's idle level, and sending those sats out on-chain and opening the channel again costs less than the rebalance.", "action": "Run the Loop Out BRLN from the full sources (the form opens filled in), then open the channel with the funds that come back. The old channel stays empty and a parallel channel leaves the rebalance fast path.", "gone": "Local balance at target for 24h, the rebalance becomes cheaper than the cycle, or the sources are no longer full.", "example": "A 10M channel that sells at 2,500 ppm and refills by rebalance at 2,300, while 100M sit in sources at 99% local and past Loop Outs paid 800 ppm." },
         "R7": { "name": "Expected block (informational)", "condition": "A top seller below target that a known rebalance guard is holding: stock gate, cost gate, unsold cooldown, ROI guardrail.", "action": "None. The card explains why the system waits.", "gone": "The guard releases.", "example": "A channel whose last paid lot has not sold yet, so the stock gate holds the next purchase." }
       }
     }

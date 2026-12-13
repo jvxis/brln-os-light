@@ -419,7 +419,7 @@ func (s *InsightsService) Scorecard(ctx context.Context) (InsightScorecard, erro
 	if err := rows.Err(); err != nil {
 		return card, err
 	}
-	for _, rule := range []string{"R1", "R2", "R3", "R4", "R5", "R6", "R7"} {
+	for _, rule := range []string{"R1", "R2", "R3", "R4", "R5", "R6", "R7", "R9"} {
 		score := byRule[rule]
 		if score == nil {
 			score = &InsightRuleScore{Rule: rule}

@@ -135,6 +135,7 @@ func (s *Server) retentionRoutines(ctx context.Context) []retentionRoutine {
 		{"channel_ranking_htlc_failures", "sampled_bucket", days(30), "30d", nil},
 		{"channel_downtime_state", "updated_at", days(30), "30d", nil},
 		{"rebalance_scan_skips", "scan_at", days(14), "14d", nil},
+		{"rebalance_demand_events", "scan_at", days(30), "30d", nil},
 		{"rebalance_sovereign_history", "scan_at", func(now time.Time) time.Time { return now.Add(-48 * time.Hour) }, "48h", nil},
 	}
 }

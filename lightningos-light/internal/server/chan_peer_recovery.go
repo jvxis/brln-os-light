@@ -274,7 +274,12 @@ func (r *chanPeerRecovery) step(now time.Time, interval time.Duration, channels 
 			if p.State == "observing" {
 				r.event(p, "cancelled", "recovery condition no longer applies", now)
 			}
-			if len(p.Attempts) == 0 && (len(group) == 0 || p.State == "") {
+			// A finished entry is only worth keeping while it still holds part of
+			// the 24h attempt budget. Without attempts, "cancelled" and "recovered"
+			// say nothing the operator can act on, and keeping them made the list
+			// grow by one entry per peer that ever had a short inactive spell.
+			if len(p.Attempts) == 0 && (len(group) == 0 || p.State == "" || p.State == "cancelled" || p.State == "recovered") {
+				r.dirty = r.dirty || p.State != ""
 				delete(r.peers, key)
 			}
 			continue

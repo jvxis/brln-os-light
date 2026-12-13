@@ -354,3 +354,33 @@ func TestChanRecoveryBudgetExpiresAfter24Hours(t *testing.T) {
 		t.Fatal("rolling window did not expire")
 	}
 }
+
+func TestChanRecoveryDropsFinishedEntriesWithoutBudget(t *testing.T) {
+	r, _, ch, at := recoveryFixture(t)
+	// A short inactive spell that heals by itself: observed, then nothing to do.
+	recoveryStep(t, r, at, ch)
+	if r.peers["peer"] == nil || r.peers["peer"].State != "observing" {
+		t.Fatal("peer was not observed")
+	}
+	ch[0].Active = true
+	recoveryStep(t, r, at.Add(5*time.Minute), ch)
+	if _, ok := r.peers["peer"]; ok || len(r.snapshot()) != 0 {
+		t.Fatal("cancelled observation without attempts stayed in the list")
+	}
+	if loaded := newChanPeerRecovery(nil, nil, r.path, r.wait); loaded.loadErr != nil || len(loaded.peers) != 0 {
+		t.Fatal("dropped entry survived on disk")
+	}
+
+	// Entries left behind by earlier versions go away once the budget is empty,
+	// while an entry that still holds an attempt stays visible.
+	r.peers["peer"] = &chanRecoveryPeer{Pubkey: "peer", State: "recovered", Attempts: []time.Time{at.Add(-25 * time.Hour)}}
+	r.peers["other"] = &chanRecoveryPeer{Pubkey: "other", State: "cancelled", Attempts: []time.Time{at}}
+	ch = append(ch, lndclient.ChannelInfo{RemotePubkey: "other", ChannelPoint: "tx:9", Active: true})
+	recoveryStep(t, r, at.Add(10*time.Minute), ch)
+	if _, ok := r.peers["peer"]; ok {
+		t.Fatal("recovered entry with expired budget stayed in the list")
+	}
+	if p := r.peers["other"]; p == nil || p.State != "cancelled" || len(p.Attempts) != 1 {
+		t.Fatal("entry that still holds an attempt was dropped")
+	}
+}

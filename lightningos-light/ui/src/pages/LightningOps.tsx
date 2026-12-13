@@ -3089,6 +3089,14 @@ export default function LightningOps() {
     return detail.alias || detail.pubkey_short || (detail.pubkey ? `${detail.pubkey.slice(0, 12)}...` : t('lightningOps.chanHealReconnectUnknownPeer'))
   }
 
+  const chanHealRecoveryAliases = useMemo(() => {
+    const aliases = new Map<string, string>()
+    for (const ch of channels) {
+      if (ch.remote_pubkey && ch.peer_alias) aliases.set(ch.remote_pubkey.toLowerCase(), ch.peer_alias)
+    }
+    return aliases
+  }, [channels])
+
   const chanHealReconnectChannelsLabel = (points?: string[]) => {
     const clean = (points || []).map((item) => String(item || '').trim()).filter(Boolean)
     if (clean.length === 0) return ''
@@ -10450,16 +10458,39 @@ export default function LightningOps() {
         {(chanHeal?.recovery_wait_sec ?? 0) > 0 && (
           <p className="text-xs text-fog/60">{t('lightningOps.chanHealRecoveryPolicy', { minutes: Math.round((chanHeal?.recovery_wait_sec ?? 900) / 60) })}</p>
         )}
-        {chanHeal?.recovery_peers?.map(peer => (
-          <div key={peer.pubkey} className="rounded border border-white/10 px-3 py-2 text-xs">
-            <p className="text-fog/80">{peer.pubkey.slice(0, 12)}… — {t(`lightningOps.chanHealRecoveryStates.${peer.state}`)}</p>
-            <p className="text-fog/50">{t('lightningOps.chanHealRecoveryAttempts', { count: peer.attempts.length })}</p>
-            <details className="mt-1 text-fog/50">
-              <summary className="cursor-pointer">{t('lightningOps.chanHealReconnectTechnical')}</summary>
-              <p className="[overflow-wrap:anywhere]">{peer.detail}</p>
-            </details>
+        {chanHeal?.recovery_peers?.length ? (
+          <div className="space-y-2 border-t border-white/10 pt-3 text-xs">
+            <p className="text-fog/60">{t('lightningOps.chanHealRecoveryTitle')} ({chanHeal.recovery_peers.length})</p>
+            <div className="max-h-[11rem] space-y-2 overflow-y-auto pr-2">
+              {chanHeal.recovery_peers.map(peer => {
+                const alias = chanHealRecoveryAliases.get(peer.pubkey.toLowerCase())
+                const stateTone = peer.state === 'failed' || peer.state === 'exhausted'
+                  ? 'text-amber-200'
+                  : peer.state === 'recovered' ? 'text-emerald-200' : 'text-fog/70'
+                return (
+                  <div key={peer.pubkey} className="grid gap-1 text-fog/60 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+                    <div className="min-w-0">
+                      <p className="font-medium text-fog [overflow-wrap:anywhere]">
+                        {alias || `${peer.pubkey.slice(0, 12)}…`}
+                        {alias ? <span className="ml-2 text-fog/45">{peer.pubkey.slice(0, 12)}…</span> : null}
+                      </p>
+                      <p className={`${stateTone} [overflow-wrap:anywhere]`}>
+                        {t(`lightningOps.chanHealRecoveryStates.${peer.state}`)}
+                        <span className="ml-2 text-fog/45">{t('lightningOps.chanHealRecoveryAttempts', { count: peer.attempts.length })}</span>
+                      </p>
+                    </div>
+                    {peer.detail ? (
+                      <details className="min-w-0 max-w-full text-fog/40 lg:max-w-sm lg:text-right">
+                        <summary className="cursor-pointer select-none text-fog/50">{t('lightningOps.chanHealReconnectTechnical')}</summary>
+                        <p className="mt-1 [overflow-wrap:anywhere]">{peer.detail}</p>
+                      </details>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
           </div>
-        ))}
+        ) : null}
         {chanHeal?.last_error && (
           <p className="text-xs text-amber-200">
             {t('lightningOps.chanHealLastError')}: {chanHeal.last_error}

@@ -4539,6 +4539,7 @@ export default function RebalanceCenter() {
                   channel={ch}
                   config={serverConfig}
                   bypass={channelAutoBypassCostGate(ch)}
+                  manualBlockedReason={ch.eligible_as_manual_target ? undefined : `${t(`rebalanceCenter.manualDisabled.${manualRebalanceReason(ch, config?.deadband_pct ?? 0)}`, { budget: ch.fee_budget_ppm })} ${t('rebalanceCenter.manualDisabled.review')}`}
                   onAuto={(enabled) => void handleToggleChannelAuto(ch, enabled)}
                   onRestart={(enabled) => void handleManualRestartToggle(ch, enabled)}
                   onBypass={(enabled) => void handleAutoBypassCostGateToggle(ch, enabled)}
@@ -4776,6 +4777,7 @@ export default function RebalanceCenter() {
                       channel={ch}
                       config={serverConfig}
                       bypass={channelAutoBypassCostGate(ch)}
+                      manualBlockedReason={ch.eligible_as_manual_target ? undefined : `${t(`rebalanceCenter.manualDisabled.${manualRebalanceReason(ch, config?.deadband_pct ?? 0)}`, { budget: ch.fee_budget_ppm })} ${t('rebalanceCenter.manualDisabled.review')}`}
                       onAuto={(enabled) => void handleToggleChannelAuto(ch, enabled)}
                       onRestart={(enabled) => void handleManualRestartToggle(ch, enabled)}
                       onBypass={(enabled) => void handleAutoBypassCostGateToggle(ch, enabled)}

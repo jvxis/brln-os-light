@@ -34,15 +34,16 @@ const (
 	BitcoinCorePrimaryService  = "bitcoind"
 	// Docker's -1 timeout waits for graceful shutdown without scheduling SIGKILL.
 	// Broker/request deadlines still bound waiting; timeout must not force a kill.
-	BitcoinCoreStopTimeout      = -1
-	BitcoinCoreP2PPort          = 8333
-	BitcoinCoreExecutionRoot    = "/var/lib/lightningos-privileged/apps/bitcoincore"
-	BitcoinCoreStorageGuardFile = "storage-guard.sh"
-	BitcoinCoreStorageIDPath    = "/var/lib/lightningos-privileged/apps/bitcoincore/storage-id"
-	BitcoinCoreStorageMarker    = ".lightningos-storage-id"
-	BitcoinCoreContainerDataDir = "/home/bitcoin/.bitcoin"
-	BitcoinCoreContainerConfig  = BitcoinCoreContainerDataDir + "/bitcoin.conf"
-	BitcoinCoreRPCUser          = "lightningos"
+	BitcoinCoreStopTimeout           = -1
+	BitcoinCoreP2PPort               = 8333
+	BitcoinCoreExecutionRoot         = "/var/lib/lightningos-privileged/apps/bitcoincore"
+	BitcoinCoreStorageGuardFile      = "storage-guard.sh"
+	BitcoinCoreStorageIDPath         = "/var/lib/lightningos-privileged/apps/bitcoincore/storage-id"
+	BitcoinCoreStorageMarker         = ".lightningos-storage-id"
+	BitcoinCoreStorageEnrollmentFile = "storage-enrollment"
+	BitcoinCoreContainerDataDir      = "/home/bitcoin/.bitcoin"
+	BitcoinCoreContainerConfig       = BitcoinCoreContainerDataDir + "/bitcoin.conf"
+	BitcoinCoreRPCUser               = "lightningos"
 )
 
 var bitcoinCoreDataDirPattern = regexp.MustCompile(`^[A-Za-z0-9/._-]+$`)
@@ -145,6 +146,10 @@ func NormalizeBitcoinCoreDataDir(dataDir string) (string, error) {
 // privileged broker. Both paths are derived from broker-owned state; neither
 // is accepted from an API request.
 func BitcoinCoreCompose(dataDir string, executionRoot string) (string, error) {
+	return BitcoinCoreComposeForEnrollment(dataDir, executionRoot, false)
+}
+
+func BitcoinCoreComposeForEnrollment(dataDir string, executionRoot string, rebound bool) (string, error) {
 	normalized, err := NormalizeBitcoinCoreDataDir(dataDir)
 	if err != nil || normalized != dataDir {
 		return "", errors.New("bitcoin data directory is not canonical")
@@ -155,6 +160,9 @@ func BitcoinCoreCompose(dataDir string, executionRoot string) (string, error) {
 	}
 	guardPath := path.Join(executionRoot, BitcoinCoreStorageGuardFile)
 	storageIDPath := path.Join(executionRoot, "storage-id")
+	if rebound {
+		storageIDPath = path.Join(executionRoot, BitcoinCoreStorageEnrollmentFile)
+	}
 	return fmt.Sprintf(`services:
   bitcoind:
     image: %s
@@ -182,10 +190,18 @@ networks:
 }
 
 func BitcoinCoreStorageGuard() string {
+	return BitcoinCoreStorageGuardForEnrollment(false)
+}
+
+func BitcoinCoreStorageGuardForEnrollment(rebound bool) string {
+	expected := `expected="$(tr -d '\r\n' < /lightningos-expected-storage-id)"`
+	if rebound {
+		expected = `expected="$(tail -n 1 /lightningos-expected-storage-id)"`
+	}
 	return `#!/bin/sh
 set -eu
 
-expected="$(tr -d '\r\n' < /lightningos-expected-storage-id)"
+` + expected + `
 actual="$(tr -d '\r\n' < /home/bitcoin/.bitcoin/.lightningos-storage-id 2>/dev/null || true)"
 
 if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then

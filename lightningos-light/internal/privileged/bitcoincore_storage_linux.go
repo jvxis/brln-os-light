@@ -30,18 +30,25 @@ func readLegacyBitcoinCoreStorageID(path string, dataDir string) (string, bool, 
 	if !managedFormat && !legacyFormat {
 		return "", false, errors.New("legacy bitcoin storage identity is invalid")
 	}
+	if err := validateBitcoinCoreStorageMarker(dataDir, storageID, managedFormat); err != nil {
+		return "", false, err
+	}
+	return storageID, true, nil
+}
+
+func validateBitcoinCoreStorageMarker(dataDir, storageID string, managedFormat bool) error {
 	markerPath := filepath.Join(dataDir, appmanifest.BitcoinCoreStorageMarker)
 	var markerStat unix.Stat_t
 	if err := unix.Lstat(markerPath, &markerStat); err != nil || markerStat.Mode&unix.S_IFMT != unix.S_IFREG ||
 		markerStat.Gid != 101 || os.FileMode(markerStat.Mode).Perm() != 0o640 ||
-		(managedFormat && markerStat.Uid != 0) || (legacyFormat && markerStat.Uid != 0 && markerStat.Uid != 101) {
-		return "", false, errors.New("legacy bitcoin storage marker is unsafe")
+		(managedFormat && markerStat.Uid != 0) || (!managedFormat && markerStat.Uid != 0 && markerStat.Uid != 101) {
+		return errors.New("bitcoin storage marker is unsafe")
 	}
 	markerRaw, err := readRegularFile(markerPath, 128)
 	if err != nil || strings.TrimSpace(string(markerRaw)) != storageID {
-		return "", false, errors.New("legacy bitcoin storage identity does not match the data volume")
+		return errors.New("bitcoin storage identity does not match the data volume")
 	}
-	return storageID, true, nil
+	return nil
 }
 
 func syncLegacyBitcoinCoreStorageID(path string, storageID string) error {

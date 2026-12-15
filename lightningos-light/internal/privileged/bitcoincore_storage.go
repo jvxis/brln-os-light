@@ -23,6 +23,17 @@ const (
 )
 
 var errBitcoinStorageSpaceLow = errors.New("bitcoin storage has insufficient free space")
+var errBitcoinStorageTargetMismatch = errors.New("the selected Bitcoin Core directory differs from the registered directory")
+var errBitcoinStorageRebindBlocked = errors.New("uninstall Bitcoin Core and remove any remaining App Store containers before changing its storage")
+
+const ErrorCodeBitcoinStorageTargetMismatch = "bitcoin_storage_target_mismatch"
+const ErrorCodeBitcoinStorageRebindBlocked = "bitcoin_storage_rebind_blocked"
+
+type bitcoinCoreEnrollment struct {
+	dataDir string
+	id      string
+	rebound bool
+}
 
 type BitcoinCoreStorageManager struct {
 	PrivilegedAppsRoot  string
@@ -34,7 +45,11 @@ func NewBitcoinCoreStorageManager() *BitcoinCoreStorageManager {
 	return &BitcoinCoreStorageManager{}
 }
 
-func (manager *BitcoinCoreStorageManager) Ensure(_ context.Context, dataDir string, dryRun bool) (BitcoinCoreStorageState, error) {
+func (manager *BitcoinCoreStorageManager) Ensure(ctx context.Context, dataDir string, dryRun bool) (BitcoinCoreStorageState, error) {
+	return manager.ensure(ctx, dataDir, dryRun, nil)
+}
+
+func (manager *BitcoinCoreStorageManager) ensure(ctx context.Context, dataDir string, dryRun bool, authorizeRebind func(context.Context) error) (BitcoinCoreStorageState, error) {
 	normalized, _, err := manager.validateTarget(dataDir)
 	if err != nil {
 		return BitcoinCoreStorageState{}, err
@@ -52,18 +67,36 @@ func (manager *BitcoinCoreStorageManager) Ensure(_ context.Context, dataDir stri
 
 	dataDirPath := filepath.Join(root, bitcoinCoreStorageDataDirFile)
 	storageIDPath := filepath.Join(root, bitcoinCoreStorageIDFile)
-	storedDataDir, dataDirErr := readStorageMetadata(dataDirPath)
-	storageID, storageIDErr := readStorageMetadata(storageIDPath)
-	existing := dataDirErr == nil || storageIDErr == nil
-	if existing {
-		if dataDirErr != nil || storageIDErr != nil {
-			return BitcoinCoreStorageState{}, errors.New("bitcoin storage metadata is incomplete")
+	enrollment, enrollErr := readBitcoinCoreEnrollment(root)
+	existing := enrollErr == nil
+	if enrollErr != nil && !os.IsNotExist(enrollErr) {
+		return BitcoinCoreStorageState{}, enrollErr
+	}
+	rebind := existing && enrollment.dataDir != normalized
+	if existing && enrollment.rebound && !rebind {
+		// Do not bless a different disk that later appears at the same mount
+		// path. Once switched, only the already marked volume may be reused.
+		if err := validateBitcoinCoreStorageMarker(normalized, enrollment.id, true); err != nil {
+			return BitcoinCoreStorageState{}, err
 		}
-		if storedDataDir != normalized || !validStorageID(storageID) {
-			return BitcoinCoreStorageState{}, errors.New("bitcoin storage metadata does not match the request")
+		return BitcoinCoreStorageState{Status: "ready"}, nil
+	}
+	if rebind {
+		oldDir, err := appmanifest.NormalizeBitcoinCoreDataDir(enrollment.dataDir)
+		if err != nil || oldDir != enrollment.dataDir {
+			return BitcoinCoreStorageState{}, errors.New("registered bitcoin storage path is invalid")
 		}
-	} else if !os.IsNotExist(dataDirErr) || !os.IsNotExist(storageIDErr) {
-		return BitcoinCoreStorageState{}, errors.New("bitcoin storage metadata is unavailable")
+		if authorizeRebind == nil {
+			return BitcoinCoreStorageState{}, errBitcoinStorageTargetMismatch
+		}
+		if err := authorizeRebind(ctx); err != nil {
+			return BitcoinCoreStorageState{}, err
+		}
+		oldInfo, oldErr := os.Stat(enrollment.dataDir)
+		newInfo, newErr := os.Stat(normalized)
+		if oldErr == nil && newErr == nil && os.SameFile(oldInfo, newInfo) {
+			return BitcoinCoreStorageState{}, errBitcoinStorageRebindBlocked
+		}
 	}
 
 	if err := os.MkdirAll(normalized, 0750); err != nil {
@@ -72,6 +105,11 @@ func (manager *BitcoinCoreStorageManager) Ensure(_ context.Context, dataDir stri
 	if err := ensureDirectoryTreeNoSymlink(normalized, 0750); err != nil {
 		return BitcoinCoreStorageState{}, errors.New("bitcoin storage path became unsafe")
 	}
+	if rebind {
+		if _, _, err := manager.validateTarget(normalized); err != nil {
+			return BitcoinCoreStorageState{}, err
+		}
+	}
 	if err := os.Chown(normalized, 101, 101); err != nil {
 		return BitcoinCoreStorageState{}, errors.New("bitcoin storage ownership update failed")
 	}
@@ -79,6 +117,10 @@ func (manager *BitcoinCoreStorageManager) Ensure(_ context.Context, dataDir stri
 		return BitcoinCoreStorageState{}, err
 	}
 
+	storageID := enrollment.id
+	if rebind {
+		return manager.commitRebind(root, normalized)
+	}
 	if existing {
 		// Keep the expected ID and the volume marker aligned for a legacy
 		// container that may still be running until the confirmed cutover.
@@ -129,6 +171,59 @@ func (manager *BitcoinCoreStorageManager) Ensure(_ context.Context, dataDir stri
 		return BitcoinCoreStorageState{}, err
 	}
 	return BitcoinCoreStorageState{Status: "ready"}, nil
+}
+
+func (manager *BitcoinCoreStorageManager) commitRebind(root, dataDir string) (BitcoinCoreStorageState, error) {
+	id, err := newBitcoinCoreStorageID()
+	if err != nil {
+		return BitcoinCoreStorageState{}, err
+	}
+	if err := writeBitcoinCoreStorageMarker(dataDir, id); err != nil {
+		return BitcoinCoreStorageState{}, err
+	}
+	// Publish the new path and identity together, only after preparing its
+	// marker. The previous disk and the old two-file record are untouched.
+	// If interrupted here the old enrollment still works and the user can retry.
+	path := filepath.Join(root, appmanifest.BitcoinCoreStorageEnrollmentFile)
+	if err := writeAtomicRegularFile(path, []byte(dataDir+"\n"+id+"\n"), 0600); err != nil {
+		return BitcoinCoreStorageState{}, errors.New("bitcoin storage replacement persistence failed")
+	}
+	return BitcoinCoreStorageState{Status: "ready"}, nil
+}
+
+func readBitcoinCoreEnrollment(root string) (bitcoinCoreEnrollment, error) {
+	path := filepath.Join(root, appmanifest.BitcoinCoreStorageEnrollmentFile)
+	var entry bitcoinCoreEnrollment
+	if err := validateRootOwnedRegularFile(path, 0600); err == nil {
+		raw, err := readRegularFile(path, 4096)
+		dir, id, split := strings.Cut(strings.TrimSuffix(string(raw), "\n"), "\n")
+		if err != nil || !split {
+			return entry, errors.New("bitcoin storage enrollment is invalid")
+		}
+		entry = bitcoinCoreEnrollment{dataDir: dir, id: id, rebound: true}
+	} else if !os.IsNotExist(err) {
+		return entry, errors.New("bitcoin storage enrollment is unsafe")
+	} else {
+		dir, dirErr := readStorageMetadata(filepath.Join(root, bitcoinCoreStorageDataDirFile))
+		id, idErr := readStorageMetadata(filepath.Join(root, bitcoinCoreStorageIDFile))
+		if os.IsNotExist(dirErr) && os.IsNotExist(idErr) {
+			return entry, os.ErrNotExist
+		}
+		if dirErr != nil || idErr != nil {
+			return entry, errors.New("bitcoin storage metadata is incomplete or unsafe")
+		}
+		entry = bitcoinCoreEnrollment{dataDir: dir, id: id}
+	}
+	if !validStorageID(entry.id) {
+		return bitcoinCoreEnrollment{}, errors.New("bitcoin storage enrollment is invalid")
+	}
+	if entry.rebound {
+		normalized, err := appmanifest.NormalizeBitcoinCoreDataDir(entry.dataDir)
+		if err != nil || normalized != entry.dataDir {
+			return bitcoinCoreEnrollment{}, errors.New("bitcoin storage enrollment is invalid")
+		}
+	}
+	return entry, nil
 }
 
 func (manager *BitcoinCoreStorageManager) legacyStorageIDPath() string {
@@ -190,20 +285,14 @@ func (manager *BitcoinCoreStorageManager) hasMatchingEnrolledVolume(dataDir stri
 		validateRootOwnedDirectory(root, 0700) != nil {
 		return false
 	}
-	storedDataDir, err := readStorageMetadata(filepath.Join(root, bitcoinCoreStorageDataDirFile))
-	if err != nil || storedDataDir != dataDir {
-		return false
-	}
-	idPath := filepath.Join(root, bitcoinCoreStorageIDFile)
-	storageID, err := readStorageMetadata(idPath)
-	if err != nil || !validStorageID(storageID) {
+	entry, err := readBitcoinCoreEnrollment(root)
+	if err != nil || entry.dataDir != dataDir {
 		return false
 	}
 	// Reuse the strict ownership/mode/content checks, without creating or
 	// repairing a marker. Missing, swapped or partial enrollment stays subject
 	// to the initial-install reserve and cannot opt into the restart policy.
-	markerID, exists, err := readLegacyBitcoinCoreStorageID(idPath, dataDir)
-	return err == nil && exists && markerID == storageID
+	return validateBitcoinCoreStorageMarker(dataDir, entry.id, true) == nil
 }
 
 func (manager *BitcoinCoreStorageManager) storageRoot() string {

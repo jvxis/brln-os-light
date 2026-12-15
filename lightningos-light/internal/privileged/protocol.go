@@ -387,7 +387,8 @@ type AppLNDHostAccessParams struct {
 }
 
 type BitcoinCoreStorageParams struct {
-	DataDir string `json:"data_dir"`
+	DataDir       string `json:"data_dir"`
+	ConfirmRebind bool   `json:"confirm_rebind,omitempty"`
 }
 
 type BitcoinCoreStorageState struct {
@@ -1069,6 +1070,9 @@ func ValidateRequest(request Request) error {
 		normalized, err := appmanifest.NormalizeBitcoinCoreDataDir(params.DataDir)
 		if err != nil || normalized != params.DataDir {
 			return errors.New("bitcoin storage target is not allowed")
+		}
+		if request.DryRun && params.ConfirmRebind {
+			return errors.New("bitcoin storage replacement requires an explicit non-dry-run request")
 		}
 	case OperationBitcoinConfigRead, OperationBitcoinCredentialsRead:
 		if request.DryRun {

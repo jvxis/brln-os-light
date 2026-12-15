@@ -1177,7 +1177,11 @@ func (client *Client) EnsureAppLNDHostAccess(ctx context.Context, appID string, 
 }
 
 func (client *Client) EnsureBitcoinCoreStorage(ctx context.Context, dataDir string, dryRun bool) (string, error) {
-	response, err := client.call(ctx, OperationBitcoinStorageEnsure, BitcoinCoreStorageParams{DataDir: dataDir}, dryRun)
+	return client.EnsureBitcoinCoreStorageWithOptions(ctx, dataDir, dryRun, false)
+}
+
+func (client *Client) EnsureBitcoinCoreStorageWithOptions(ctx context.Context, dataDir string, dryRun, confirmRebind bool) (string, error) {
+	response, err := client.call(ctx, OperationBitcoinStorageEnsure, BitcoinCoreStorageParams{DataDir: dataDir, ConfirmRebind: confirmRebind}, dryRun)
 	if err != nil {
 		return "", err
 	}

@@ -127,8 +127,8 @@ func (manager *ComposeAppManager) prepareLegacyBitcoinMigration(ctx context.Cont
 		if root == "" {
 			root = defaultPrivilegedAppsRoot
 		}
-		enrolled, err := readStorageMetadata(filepath.Join(root, appmanifest.BitcoinCoreID, bitcoinCoreStorageDataDirFile))
-		if err != nil || runtimeState.DataDir != enrolled || runtimeState.Network != appmanifest.BitcoinCoreNetwork {
+		enrolled, err := readBitcoinCoreEnrollment(filepath.Join(root, appmanifest.BitcoinCoreID))
+		if err != nil || runtimeState.DataDir != enrolled.dataDir || runtimeState.Network != appmanifest.BitcoinCoreNetwork {
 			return nil, errors.New("previous Bitcoin Core runtime does not match the enrolled storage/network")
 		}
 		return nil, nil
@@ -140,8 +140,8 @@ func (manager *ComposeAppManager) prepareLegacyBitcoinMigration(ctx context.Cont
 	if root == "" {
 		root = defaultPrivilegedAppsRoot
 	}
-	expectedDataDir, err := readStorageMetadata(filepath.Join(root, appmanifest.BitcoinCoreID, bitcoinCoreStorageDataDirFile))
-	if err != nil || filepath.Clean(runtimeState.DataDir) != filepath.Clean(expectedDataDir) {
+	enrolled, err := readBitcoinCoreEnrollment(filepath.Join(root, appmanifest.BitcoinCoreID))
+	if err != nil || filepath.Clean(runtimeState.DataDir) != filepath.Clean(enrolled.dataDir) {
 		return nil, bitcoinMigrationBlocked("bitcoin_legacy_storage", "Bitcoin Core legacy storage does not match the enrolled volume")
 	}
 	networkState, portLines, err := manager.checkLegacyBitcoinTopology(ctx, runtimeState)
@@ -171,7 +171,7 @@ func (manager *ComposeAppManager) prepareLegacyBitcoinMigration(ctx context.Cont
 		migration.cleanup()
 		return nil, errors.New("Bitcoin Core rollback workspace could not be secured")
 	}
-	rollbackCompose := legacyBitcoinRollbackCompose(expectedDataDir, portLines, networkState)
+	rollbackCompose := legacyBitcoinRollbackCompose(enrolled.dataDir, portLines, networkState)
 	if err := os.WriteFile(migration.composePath, []byte(rollbackCompose), 0600); err != nil {
 		migration.cleanup()
 		return nil, errors.New("Bitcoin Core rollback manifest could not be prepared")
@@ -257,8 +257,8 @@ func (manager *ComposeAppManager) bitcoinMigrationBlocker(ctx context.Context, s
 	if root == "" {
 		root = defaultPrivilegedAppsRoot
 	}
-	enrolled, err := readStorageMetadata(filepath.Join(root, appmanifest.BitcoinCoreID, bitcoinCoreStorageDataDirFile))
-	if (err != nil && !errors.Is(err, os.ErrNotExist)) || (err == nil && filepath.Clean(state.DataDir) != filepath.Clean(enrolled)) {
+	enrolled, err := readBitcoinCoreEnrollment(filepath.Join(root, appmanifest.BitcoinCoreID))
+	if (err != nil && !errors.Is(err, os.ErrNotExist)) || (err == nil && filepath.Clean(state.DataDir) != filepath.Clean(enrolled.dataDir)) {
 		return "bitcoin_legacy_storage"
 	}
 	_, _, err = manager.checkLegacyBitcoinTopology(ctx, state)

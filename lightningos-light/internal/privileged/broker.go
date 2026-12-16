@@ -863,10 +863,27 @@ func (broker *Broker) execute(ctx context.Context, request Request) (any, string
 		if err := json.Unmarshal(request.Params, &params); err != nil {
 			return nil, "invalid_request", errors.New("invalid app.bitcoincore.storage.ensure params")
 		}
-		state, err := broker.BitcoinStorage.Ensure(ctx, params.DataDir, request.DryRun)
+		var state BitcoinCoreStorageState
+		var err error
+		if params.ConfirmRebind {
+			storage, storageOK := broker.BitcoinStorage.(*BitcoinCoreStorageManager)
+			apps, appsOK := broker.Apps.(*ComposeAppManager)
+			if !storageOK || !appsOK {
+				return nil, "broker_unavailable", errors.New("bitcoin storage replacement is unavailable")
+			}
+			state, err = storage.ensure(ctx, params.DataDir, request.DryRun, apps.requireBitcoinCoreUninstalledForStorageRebind)
+		} else {
+			state, err = broker.BitcoinStorage.Ensure(ctx, params.DataDir, request.DryRun)
+		}
 		if err != nil {
 			if errors.Is(err, errBitcoinStorageSpaceLow) {
 				return nil, "bitcoin_storage_space_low", errors.New("Bitcoin storage needs 10 GiB free for initial enrollment, or 1 GiB for a verified existing volume")
+			}
+			if errors.Is(err, errBitcoinStorageTargetMismatch) {
+				return nil, ErrorCodeBitcoinStorageTargetMismatch, errors.New("The selected directory differs from the registered Bitcoin Core directory. Use the registered disk or confirm the change after uninstalling Bitcoin Core.")
+			}
+			if errors.Is(err, errBitcoinStorageRebindBlocked) {
+				return nil, ErrorCodeBitcoinStorageRebindBlocked, errors.New("Could not confirm Bitcoin Core is uninstalled and its App Store containers are absent. The registered disk was not changed.")
 			}
 			return nil, "bitcoin_storage_failed", errors.New("bitcoin storage enrollment failed")
 		}

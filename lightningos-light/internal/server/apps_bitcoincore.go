@@ -40,6 +40,7 @@ type bitcoinCoreInstallOptions struct {
 	DataDir                string `json:"data_dir"`
 	StorageMount           string `json:"storage_mount"`
 	ConfirmLegacyMigration bool   `json:"confirm_legacy_migration"`
+	ConfirmStorageRebind   bool   `json:"confirm_storage_rebind"`
 }
 
 var errBitcoinCoreLegacyMigrationConfirmationRequired = errors.New("Bitcoin Core legacy runtime requires an explicit safe migration confirmation")
@@ -184,6 +185,9 @@ func (s *Server) installBitcoinCoreWithOptions(ctx context.Context, opts bitcoin
 	if err != nil {
 		return err
 	}
+	if opts.ConfirmStorageRebind && !dataDirRequested {
+		return errors.New("choose the Bitcoin Core storage directory explicitly before confirming a change")
+	}
 	if dataDirRequested {
 		normalized, err := normalizeBitcoinCoreDataDir(requestedDataDir)
 		if err != nil {
@@ -193,17 +197,11 @@ func (s *Server) installBitcoinCoreWithOptions(ctx context.Context, opts bitcoin
 		if fileExists(currentPaths.ComposePath) && normalized != currentPaths.DataDir {
 			return errors.New("Bitcoin Core data directory cannot be changed after installation")
 		}
-		if normalized == bitcoinCoreDefaultDataDir {
-			if err := writeBitcoinCoreDataDir(normalized); err != nil {
-				return err
-			}
-		} else {
-			if err := validateBitcoinCoreInstallDataDir(ctx, normalized); err != nil {
-				return err
-			}
-			if err := writeBitcoinCoreDataDir(normalized); err != nil {
-				return err
-			}
+		if err := validateBitcoinCoreInstallDataDirWithOptions(ctx, normalized, opts.ConfirmStorageRebind); err != nil {
+			return err
+		}
+		if err := writeBitcoinCoreDataDir(normalized); err != nil {
+			return err
 		}
 	}
 
@@ -270,11 +268,15 @@ func resolveBitcoinCoreInstallDataDir(ctx context.Context, opts bitcoinCoreInsta
 }
 
 func validateBitcoinCoreInstallDataDir(ctx context.Context, dataDir string) error {
+	return validateBitcoinCoreInstallDataDirWithOptions(ctx, dataDir, false)
+}
+
+func validateBitcoinCoreInstallDataDirWithOptions(ctx context.Context, dataDir string, confirmRebind bool) error {
 	normalized, err := normalizeBitcoinCoreDataDir(dataDir)
 	if err != nil {
 		return err
 	}
-	if handled, err := system.EnsureBitcoinCoreStorageWithBroker(ctx, normalized); handled {
+	if handled, err := system.EnsureBitcoinCoreStorageWithBrokerOptions(ctx, normalized, confirmRebind); handled {
 		if err != nil {
 			return fmt.Errorf("bitcoin storage enrollment failed: %w", err)
 		}

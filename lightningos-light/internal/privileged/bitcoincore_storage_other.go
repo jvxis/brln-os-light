@@ -30,3 +30,6 @@ func readLegacyBitcoinCoreStorageID(string, string) (string, bool, error) {
 func syncLegacyBitcoinCoreStorageID(string, string) error {
 	return errors.New("bitcoin storage is supported only on Linux")
 }
+func validateBitcoinCoreStorageMarker(string, string, bool) error {
+	return errors.New("bitcoin storage is only supported on Linux")
+}

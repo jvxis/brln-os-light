@@ -2613,7 +2613,7 @@
       "resourceAlertsLabel": "RAM and disk alerts",
       "resourceAlertsHint": "Alert on Telegram when RAM stays above 90% for 10 min (critical 95%) or a disk goes above 85% (critical 95%). Sends another message when it is back to normal; if it stays high, reminds once a day.",
       "chanRecoveryAlertsLabel": "Channel auto-heal alerts",
-      "chanRecoveryAlertsHint": "Alert on Telegram when channel auto-heal runs out of attempts with a peer whose channels stay inactive (at most one alert per peer every 24 h), and again when those channels come back. Messages are in Portuguese.",
+      "chanRecoveryAlertsHint": "Alert on Telegram when channel auto-heal runs out of attempts with a peer whose channels stay inactive (at most one alert per peer every 24 h), and again when those channels come back.",
       "summaryLabel": "Financial health summary",
       "summaryHint": "Send balances and routing results on a schedule.",
       "summaryInterval": "Summary interval (minutes)",

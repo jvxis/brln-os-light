@@ -19,26 +19,26 @@ func chanRecoveryTelegramMessage(evt chanRecoveryEvent, nodeAlias string) string
 	switch evt.State {
 	case "exhausted":
 		lines = append(lines,
-			"⚠️ LightningOS — Auto-reparo de canais",
+			"⚠️ LightningOS — Channel auto-heal",
 		)
 		if nodeAlias != "" {
 			lines = append(lines, fmt.Sprintf("🔖 Node: %s", nodeAlias))
 		}
 		lines = append(lines,
-			fmt.Sprintf("Os canais com %s continuam inativos, mesmo com o peer conectado.", peer),
-			fmt.Sprintf("O auto-reparo já tentou reconectar %d vezes nas últimas 24 h e parou de tentar por enquanto.", chanRecoveryMaxAttempts),
-			"Não é fechamento de canal: o canal continua aberto e os fundos continuam nele. Costuma ser instabilidade do lado do peer.",
-			"O que fazer: acompanhe em Lightning Ops > Auto-reparo de canais. Se continuar inativo por dias, fale com quem opera o peer.",
+			fmt.Sprintf("Channels with %s are still inactive while the peer is connected.", peer),
+			fmt.Sprintf("Auto-heal tried to reconnect %d times in the last 24 h and stopped trying for now.", chanRecoveryMaxAttempts),
+			"This is not a channel close: the channel is still open and the funds are still in it. It is usually instability on the peer's side.",
+			"What to do: follow it in Lightning Ops > Channel auto-heal. If it stays inactive for days, contact the peer's operator.",
 		)
 	case "recovered":
 		lines = append(lines,
-			"✅ LightningOS — Auto-reparo de canais",
+			"✅ LightningOS — Channel auto-heal",
 		)
 		if nodeAlias != "" {
 			lines = append(lines, fmt.Sprintf("🔖 Node: %s", nodeAlias))
 		}
 		lines = append(lines,
-			fmt.Sprintf("Os canais com %s voltaram a ficar ativos. Nada a fazer.", peer),
+			fmt.Sprintf("Channels with %s are active again. Nothing to do.", peer),
 		)
 	default:
 		return ""

@@ -411,13 +411,13 @@ func TestChanRecoveryAlertSurvivesRestart(t *testing.T) {
 func TestChanRecoveryTelegramMessage(t *testing.T) {
 	pubkey := "0298f6074a45000000000000000000000000000000000000000000000dd28852f"
 	exhausted := chanRecoveryTelegramMessage(chanRecoveryEvent{Pubkey: pubkey, Alias: "BCash_Is_Trash", State: "exhausted"}, "Meu node")
-	for _, want := range []string{"Auto-reparo de canais", "Meu node", "BCash_Is_Trash (0298f607...dd28852f)", "2 vezes", "Não é fechamento de canal", "Lightning Ops"} {
+	for _, want := range []string{"Channel auto-heal", "Meu node", "BCash_Is_Trash (0298f607...dd28852f)", "2 times", "not a channel close", "Lightning Ops"} {
 		if !strings.Contains(exhausted, want) {
 			t.Fatalf("exhausted message lacks %q:\n%s", want, exhausted)
 		}
 	}
 	recovered := chanRecoveryTelegramMessage(chanRecoveryEvent{Pubkey: pubkey, State: "recovered"}, "")
-	if !strings.Contains(recovered, "0298f607...dd28852f") || !strings.Contains(recovered, "voltaram a ficar ativos") || strings.Contains(recovered, "Node:") {
+	if !strings.Contains(recovered, "0298f607...dd28852f") || !strings.Contains(recovered, "are active again") || strings.Contains(recovered, "Node:") {
 		t.Fatalf("bad recovered message:\n%s", recovered)
 	}
 	if chanRecoveryTelegramMessage(chanRecoveryEvent{Pubkey: pubkey, State: "failed"}, "") != "" {

@@ -65,6 +65,7 @@ type TelegramNotificationConfig = {
   system_summary_enabled?: boolean
   system_summary_interval_min?: number
   resource_alerts_enabled?: boolean
+  chan_recovery_alerts_enabled?: boolean
 }
 
 const arrowForDirection = (value: string) => {
@@ -219,6 +220,7 @@ export default function Notifications() {
   const [telegramActivityMirrorEnabled, setTelegramActivityMirrorEnabled] = useState(false)
   const [telegramAutofeeSummaryEnabled, setTelegramAutofeeSummaryEnabled] = useState(false)
   const [telegramResourceAlertsEnabled, setTelegramResourceAlertsEnabled] = useState(true)
+  const [telegramChanRecoveryAlertsEnabled, setTelegramChanRecoveryAlertsEnabled] = useState(true)
   const [telegramSummaryEnabled, setTelegramSummaryEnabled] = useState(false)
   const [telegramSummaryInterval, setTelegramSummaryInterval] = useState('')
   const [telegramSystemEnabled, setTelegramSystemEnabled] = useState(false)
@@ -318,6 +320,7 @@ export default function Notifications() {
         setTelegramSystemEnabled(Boolean(data?.system_summary_enabled))
         setTelegramSystemInterval(data?.system_summary_interval_min ? String(data.system_summary_interval_min) : '')
         setTelegramResourceAlertsEnabled(data?.resource_alerts_enabled !== false)
+        setTelegramChanRecoveryAlertsEnabled(data?.chan_recovery_alerts_enabled !== false)
       })
       .catch(() => null)
     return () => {
@@ -429,6 +432,7 @@ export default function Notifications() {
     systemSummaryEnabled?: boolean
     systemSummaryInterval?: string
     resourceAlertsEnabled?: boolean
+    chanRecoveryAlertsEnabled?: boolean
   }) => {
     if (telegramSaving) return
     setTelegramSaving(true)
@@ -442,6 +446,7 @@ export default function Notifications() {
       const nextSystemEnabled = overrides?.systemSummaryEnabled ?? telegramSystemEnabled
       const nextSystemInterval = overrides?.systemSummaryInterval ?? telegramSystemInterval
       const nextResourceAlertsEnabled = overrides?.resourceAlertsEnabled ?? telegramResourceAlertsEnabled
+      const nextChanRecoveryAlertsEnabled = overrides?.chanRecoveryAlertsEnabled ?? telegramChanRecoveryAlertsEnabled
       const prevIntervalValue = Number(telegramConfig?.summary_interval_min || 0)
       const effectiveSummaryInterval = nextSummaryInterval || (prevIntervalValue ? String(prevIntervalValue) : '720')
       const prevSystemIntervalValue = Number(telegramConfig?.system_summary_interval_min || 0)
@@ -480,6 +485,7 @@ export default function Notifications() {
         system_summary_enabled?: boolean
         system_summary_interval_min?: number
         resource_alerts_enabled?: boolean
+        chan_recovery_alerts_enabled?: boolean
       } = {
         scb_backup_enabled: nextScbEnabled,
         activity_mirror_enabled: nextActivityMirrorEnabled,
@@ -488,7 +494,8 @@ export default function Notifications() {
         summary_interval_min: summaryIntervalValue || undefined,
         system_summary_enabled: nextSystemEnabled,
         system_summary_interval_min: systemIntervalValue || undefined,
-        resource_alerts_enabled: nextResourceAlertsEnabled
+        resource_alerts_enabled: nextResourceAlertsEnabled,
+        chan_recovery_alerts_enabled: nextChanRecoveryAlertsEnabled
       }
       if (clearTelegram) {
         payload.bot_token = ''
@@ -514,6 +521,7 @@ export default function Notifications() {
       setTelegramSystemEnabled(Boolean(data?.system_summary_enabled))
       setTelegramSystemInterval(data?.system_summary_interval_min ? String(data.system_summary_interval_min) : '')
       setTelegramResourceAlertsEnabled(data?.resource_alerts_enabled !== false)
+      setTelegramChanRecoveryAlertsEnabled(data?.chan_recovery_alerts_enabled !== false)
       if (!data?.bot_token_set && !data?.chat_id) {
         setTelegramStatus(t('notifications.telegram.disabled'))
       } else {
@@ -535,9 +543,10 @@ export default function Notifications() {
           const summaryChanged = prevSummaryEnabled !== nextSummaryEnabled
           const systemChanged = prevSystemEnabled !== nextSystemEnabled
           const resourceAlertsChanged = (telegramConfig?.resource_alerts_enabled !== false) !== nextResourceAlertsEnabled
+          const chanRecoveryAlertsChanged = (telegramConfig?.chan_recovery_alerts_enabled !== false) !== nextChanRecoveryAlertsEnabled
           const intervalChanged = summaryIntervalValue > 0 && prevIntervalValue !== summaryIntervalValue
           const systemIntervalChanged = systemIntervalValue > 0 && prevSystemIntervalValue !== systemIntervalValue
-          if ((intervalChanged || systemIntervalChanged) && !scbChanged && !activityMirrorChanged && !autofeeSummaryChanged && !summaryChanged && !systemChanged && !resourceAlertsChanged) {
+          if ((intervalChanged || systemIntervalChanged) && !scbChanged && !activityMirrorChanged && !autofeeSummaryChanged && !summaryChanged && !systemChanged && !resourceAlertsChanged && !chanRecoveryAlertsChanged) {
             setTelegramStatus(t('notifications.telegram.frequencySaved'))
           } else {
             setTelegramStatus(t('notifications.telegram.rulesSaved'))
@@ -755,6 +764,21 @@ export default function Notifications() {
                 <span>
                   <span className="font-semibold">{t('notifications.telegram.resourceAlertsLabel')}</span>
                   <span className="block text-xs text-fog/60">{t('notifications.telegram.resourceAlertsHint')}</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-3 text-sm text-fog">
+                <input
+                  type="checkbox"
+                  checked={telegramChanRecoveryAlertsEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked
+                    setTelegramChanRecoveryAlertsEnabled(checked)
+                    void handleSaveTelegram({ chanRecoveryAlertsEnabled: checked })
+                  }}
+                />
+                <span>
+                  <span className="font-semibold">{t('notifications.telegram.chanRecoveryAlertsLabel')}</span>
+                  <span className="block text-xs text-fog/60">{t('notifications.telegram.chanRecoveryAlertsHint')}</span>
                 </span>
               </label>
               <p className="text-xs text-fog/50">{t('notifications.telegram.commandsHint')}</p>

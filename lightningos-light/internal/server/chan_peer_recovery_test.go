@@ -210,7 +210,7 @@ func TestChanRecoveryResultAndNotification(t *testing.T) {
 			ch = append(ch, lndclient.ChannelInfo{RemotePubkey: "peer", ChannelPoint: "tx:1"})
 			f.channelsSeq = [][]lndclient.ChannelInfo{ch}
 			var events []string
-			r.notify = func(_, state, _ string, _ time.Time) { events = append(events, state) }
+			r.notify = func(evt chanRecoveryEvent) { events = append(events, evt.State) }
 			if name == "disconnect-failure" {
 				f.disconnectErr = errors.New("LND refused")
 			}
@@ -339,10 +339,89 @@ func TestChanRecoveryWarningClearsWhenChannelsRecoverLater(t *testing.T) {
 	}
 }
 
-func TestChanRecoveryTelegramIsOperationalNotFinancial(t *testing.T) {
+func TestChanRecoveryIsNotMirroredToTelegram(t *testing.T) {
+	// The dedicated alert (chan_recovery_alerts_enabled) replaces the mirror.
 	msg := telegramActivityMirrorMessage(Notification{Type: "channel", Action: "recovery", Status: "FAILED", PeerPubkey: "peer", Memo: "manual review required"})
-	if !strings.Contains(msg, "FAILED") || !strings.Contains(msg, "manual review required") || strings.Contains(msg, "sats") {
-		t.Fatalf("bad recovery notification: %s", msg)
+	if msg != "" {
+		t.Fatalf("recovery outcome must not be mirrored: %s", msg)
+	}
+}
+
+func TestChanRecoveryTelegramOnlyWhenOperatorShouldLook(t *testing.T) {
+	r, _, _, at := recoveryFixture(t)
+	var got []chanRecoveryEvent
+	r.notify = func(evt chanRecoveryEvent) { got = append(got, evt) }
+	p := &chanRecoveryPeer{Pubkey: "peer", Alias: "BCash_Is_Trash"}
+	// The sequence reported on 16/12: a peer flapping all morning.
+	steps := []struct {
+		state    string
+		after    time.Duration
+		telegram bool
+	}{
+		{"failed", 0, false},                              // a retry is still due: card only
+		{"recovered", 45 * time.Minute, false},            // nothing was alerted, nothing to close
+		{"failed", 2 * time.Hour, false},                  //
+		{"exhausted", 2*time.Hour + 5*time.Minute, true},  // budget spent: look at it
+		{"recovered", 2*time.Hour + 45*time.Minute, true}, // closes the alert
+		{"exhausted", 3 * time.Hour, false},               // same peer again within 24h
+		{"recovered", 4 * time.Hour, false},               // that one was not alerted
+		{"exhausted", 27 * time.Hour, true},               // a new 24h window
+	}
+	for i, step := range steps {
+		r.event(p, step.state, "detail "+step.state, at.Add(step.after))
+		if len(got) != i+1 {
+			t.Fatalf("step %d (%s): card notification missing", i, step.state)
+		}
+		evt := got[i]
+		if evt.State != step.state || evt.Telegram != step.telegram || evt.Alias != "BCash_Is_Trash" {
+			t.Fatalf("step %d (%s): got %+v, want telegram=%v", i, step.state, evt, step.telegram)
+		}
+	}
+	// Unchanged state (called on every tick while exhausted) sends nothing.
+	r.event(p, "exhausted", "detail exhausted", at.Add(28*time.Hour))
+	if len(got) != len(steps) {
+		t.Fatal("repeated state must not notify")
+	}
+}
+
+func TestChanRecoveryAlertSurvivesRestart(t *testing.T) {
+	r, _, _, at := recoveryFixture(t)
+	p := &chanRecoveryPeer{Pubkey: "peer", Attempts: []time.Time{at.Add(-2 * time.Hour), at.Add(-time.Hour)}}
+	r.peers["peer"] = p
+	r.event(p, "exhausted", "two attempts in 24 hours; manual review required", at)
+	if err := r.save(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := newChanPeerRecovery(r.lnd, nil, r.path, r.wait)
+	if reloaded.loadErr != nil {
+		t.Fatal(reloaded.loadErr)
+	}
+	var got []chanRecoveryEvent
+	reloaded.notify = func(evt chanRecoveryEvent) { got = append(got, evt) }
+	q := reloaded.peers["peer"]
+	if q == nil || !q.AlertOpen || !q.AlertedAt.Equal(at) {
+		t.Fatalf("alert state not persisted: %+v", q)
+	}
+	reloaded.event(q, "recovered", "channels are now active; no further recovery required", at.Add(time.Hour))
+	if len(got) != 1 || !got[0].Telegram {
+		t.Fatalf("recovery after restart must close the alert on Telegram: %+v", got)
+	}
+}
+
+func TestChanRecoveryTelegramMessage(t *testing.T) {
+	pubkey := "0298f6074a45000000000000000000000000000000000000000000000dd28852f"
+	exhausted := chanRecoveryTelegramMessage(chanRecoveryEvent{Pubkey: pubkey, Alias: "BCash_Is_Trash", State: "exhausted"}, "Meu node")
+	for _, want := range []string{"Auto-reparo de canais", "Meu node", "BCash_Is_Trash (0298f607...dd28852f)", "2 vezes", "Não é fechamento de canal", "Lightning Ops"} {
+		if !strings.Contains(exhausted, want) {
+			t.Fatalf("exhausted message lacks %q:\n%s", want, exhausted)
+		}
+	}
+	recovered := chanRecoveryTelegramMessage(chanRecoveryEvent{Pubkey: pubkey, State: "recovered"}, "")
+	if !strings.Contains(recovered, "0298f607...dd28852f") || !strings.Contains(recovered, "voltaram a ficar ativos") || strings.Contains(recovered, "Node:") {
+		t.Fatalf("bad recovered message:\n%s", recovered)
+	}
+	if chanRecoveryTelegramMessage(chanRecoveryEvent{Pubkey: pubkey, State: "failed"}, "") != "" {
+		t.Fatal("failed must not produce a Telegram message")
 	}
 }
 

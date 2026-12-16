@@ -282,14 +282,17 @@ func (s *Server) Run() error {
 	}
 	if s.chanHealer != nil {
 		if s.chanHealer.recovery != nil && s.notifier != nil {
-			s.chanHealer.recovery.notify = func(pubkey, state, detail string, at time.Time) {
+			s.chanHealer.recovery.notify = func(evt chanRecoveryEvent) {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
-				_, err := s.notifier.upsertNotification(ctx, fmt.Sprintf("channel:recovery:%s:%s:%d", pubkey, state, at.UnixNano()), Notification{
-					OccurredAt: at, Type: "channel", Action: "recovery", Direction: "neutral", Status: strings.ToUpper(state), PeerPubkey: pubkey, Memo: detail,
+				_, err := s.notifier.upsertNotification(ctx, fmt.Sprintf("channel:recovery:%s:%s:%d", evt.Pubkey, evt.State, evt.At.UnixNano()), Notification{
+					OccurredAt: evt.At, Type: "channel", Action: "recovery", Direction: "neutral", Status: strings.ToUpper(evt.State), PeerPubkey: evt.Pubkey, PeerAlias: evt.Alias, Memo: evt.Detail,
 				})
 				if err != nil {
 					s.logger.Printf("chan-heal: recovery notification failed: %v", err)
+				}
+				if evt.Telegram {
+					go s.sendChanRecoveryTelegram(evt)
 				}
 			}
 		}

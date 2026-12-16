@@ -695,6 +695,7 @@ create index if not exists payment_route_hops_cost_idx on payment_route_hops (co
     activity_mirror_enabled boolean not null default false,
     autofee_summary_enabled boolean not null default false,
     resource_alerts_enabled boolean not null default true,
+    chan_recovery_alerts_enabled boolean not null default true,
     last_update_id bigint not null default 0,
     updated_at timestamptz not null default now()
   );
@@ -705,6 +706,7 @@ create index if not exists payment_route_hops_cost_idx on payment_route_hops (co
   alter table telegram_notification_settings add column if not exists activity_mirror_enabled boolean not null default false;
   alter table telegram_notification_settings add column if not exists autofee_summary_enabled boolean not null default false;
   alter table telegram_notification_settings add column if not exists resource_alerts_enabled boolean not null default true;
+  alter table telegram_notification_settings add column if not exists chan_recovery_alerts_enabled boolean not null default true;
 
   insert into telegram_notification_settings (id)
   values (1)

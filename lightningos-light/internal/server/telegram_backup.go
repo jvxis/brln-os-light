@@ -247,7 +247,7 @@ func getNodeAlias(ctx context.Context, lnd *lndclient.Client) string {
 	}
 	defer release()
 	client := lnrpc.NewLightningClient(conn)
-	info, err := client.GetInfo(infoCtx, &lnrpc.GetInfoRequest{})
+	info, err := lndclient.GetInfoWithRetry(infoCtx, client)
 	if err != nil || info == nil {
 		return ""
 	}

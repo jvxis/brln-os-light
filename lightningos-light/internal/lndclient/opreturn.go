@@ -74,7 +74,7 @@ func (c *Client) OPReturnReady(ctx context.Context) error {
 		return err
 	}
 	defer conn.Close()
-	info, err := lnrpc.NewLightningClient(conn).GetInfo(ctx, &lnrpc.GetInfoRequest{})
+	info, err := GetInfoWithRetry(ctx, lnrpc.NewLightningClient(conn))
 	if err != nil {
 		return err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/pem"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -31,21 +33,25 @@ func (f *configStateFixture) GetState(context.Context, *lnrpc.GetStateRequest) (
 
 type configInfoFixture struct {
 	lnrpc.UnimplementedLightningServer
-	fail  atomic.Bool
-	calls atomic.Int32
+	fail         atomic.Bool
+	missingUntil atomic.Int32
+	calls        atomic.Int32
 }
 
 func (f *configInfoFixture) GetInfo(context.Context, *lnrpc.GetInfoRequest) (*lnrpc.GetInfoResponse, error) {
-	f.calls.Add(1)
+	if f.calls.Add(1) <= f.missingUntil.Load() {
+		return nil, status.Error(codes.Unknown, "unable to sync PoV of the wallet with current best block in the main chain: -5: Block not found")
+	}
 	if f.fail.Load() {
 		return nil, status.Error(codes.Unavailable, "fixture is not ready")
 	}
 	return &lnrpc.GetInfoResponse{}, nil
 }
 
-func TestConfigReadinessBypassesHealthyCaches(t *testing.T) {
+func newInfoTestClient(t *testing.T) (*Client, *configStateFixture, *configInfoFixture) {
+	t.Helper()
 	tlsFixture := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer tlsFixture.Close()
+	t.Cleanup(tlsFixture.Close)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +62,7 @@ func TestConfigReadinessBypassesHealthyCaches(t *testing.T) {
 	lnrpc.RegisterStateServer(server, state)
 	lnrpc.RegisterLightningServer(server, info)
 	go server.Serve(listener)
-	defer server.Stop()
+	t.Cleanup(server.Stop)
 	dir := t.TempDir()
 	cert, mac := filepath.Join(dir, "tls.crt"), filepath.Join(dir, "test.macaroon")
 	if err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsFixture.Certificate().Raw}), 0600); err != nil {
@@ -66,7 +72,31 @@ func TestConfigReadinessBypassesHealthyCaches(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := New(&config.Config{LND: config.LNDConfig{GRPCHost: listener.Addr().String(), TLSCertPath: cert, AdminMacaroonPath: mac}}, nil)
-	defer client.Close()
+	t.Cleanup(func() { client.Close() })
+	return client, state, info
+}
+
+func TestRuntimeInfoTransientBlock(t *testing.T) {
+	client, _, server := newInfoTestClient(t)
+	server.missingUntil.Store(2)
+	got, err := client.RuntimeInfo(context.Background(), true)
+	if err != nil || !got.Known || got.Stale || server.calls.Load() != 3 {
+		t.Fatalf("recovery: %+v err=%v calls=%d", got, err, server.calls.Load())
+	}
+	client.storeRuntimeInfo(&lnrpc.GetInfoResponse{BlockHeight: 42})
+	server.missingUntil.Store(10)
+	got, err = client.RuntimeInfo(context.Background(), true)
+	if err == nil || !got.Stale || got.BlockHeight != 42 || server.calls.Load() != 6 {
+		t.Fatalf("exhaustion: %+v err=%v calls=%d", got, err, server.calls.Load())
+	}
+	got, err = client.RuntimeInfo(context.Background(), false)
+	if err != nil || !got.Stale || got.BlockHeight != 42 || server.calls.Load() != 6 {
+		t.Fatalf("backoff: %+v err=%v calls=%d", got, err, server.calls.Load())
+	}
+}
+
+func TestConfigReadinessBypassesHealthyCaches(t *testing.T) {
+	client, state, info := newInfoTestClient(t)
 	client.storeRuntimeInfo(&lnrpc.GetInfoResponse{Alias: "cached", SyncedToChain: true, SyncedToGraph: true})
 	state.state.Store(int32(lnrpc.WalletState_LOCKED))
 	if got, err := client.ProbeConfigState(context.Background()); err != nil || got != "locked" {
@@ -80,5 +110,17 @@ func TestConfigReadinessBypassesHealthyCaches(t *testing.T) {
 	info.fail.Store(false)
 	if got, err := client.ProbeConfigState(context.Background()); err != nil || got != "active" || info.calls.Load() != 2 {
 		t.Fatalf("fresh readiness not checked: %q %v", got, err)
+	}
+}
+
+func TestGetInfoRetryDeadline(t *testing.T) {
+	client, state, server := newInfoTestClient(t)
+	state.state.Store(int32(lnrpc.WalletState_SERVER_ACTIVE))
+	server.missingUntil.Store(3)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	_, err := client.ProbeConfigState(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) || server.calls.Load() != 1 {
+		t.Fatalf("deadline: err=%v calls=%d", err, server.calls.Load())
 	}
 }

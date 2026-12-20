@@ -44,7 +44,7 @@ func (c *Client) FinancialIntentNodeState(ctx context.Context) (*lnrpc.GetInfoRe
 		return nil, err
 	}
 	defer release()
-	return lnrpc.NewLightningClient(conn).GetInfo(ctx, &lnrpc.GetInfoRequest{})
+	return GetInfoWithRetry(ctx, lnrpc.NewLightningClient(conn))
 }
 
 func (c *Client) RestoreFinancialIntentLabel(ctx context.Context, txid, label string) error {

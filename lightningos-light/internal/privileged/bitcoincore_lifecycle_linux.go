@@ -13,7 +13,7 @@ import (
 )
 
 func (manager *ComposeAppManager) createBitcoinCoreExecutionSnapshot(ctx context.Context, dryRun bool, requireConfig bool) (composeAppSnapshot, func(), error) {
-	root, composeRaw, err := manager.bitcoinCoreExecutionDefinition(ctx, requireConfig)
+	root, composeRaw, rebound, err := manager.bitcoinCoreExecutionDefinition(ctx, requireConfig)
 	if err != nil {
 		return composeAppSnapshot{}, func() {}, err
 	}
@@ -25,7 +25,7 @@ func (manager *ComposeAppManager) createBitcoinCoreExecutionSnapshot(ctx context
 		return snapshot, func() {}, nil
 	}
 	guardPath := filepath.Join(root, appmanifest.BitcoinCoreStorageGuardFile)
-	if err := writeAtomicRegularFile(guardPath, []byte(appmanifest.BitcoinCoreStorageGuard()), 0600); err != nil {
+	if err := writeAtomicRegularFile(guardPath, []byte(appmanifest.BitcoinCoreStorageGuardForEnrollment(rebound)), 0600); err != nil {
 		return composeAppSnapshot{}, func() {}, errors.New("failed to persist bitcoin storage guard")
 	}
 	if err := writeAtomicRegularFile(snapshot.composePath, composeRaw, 0600); err != nil {
@@ -41,7 +41,7 @@ func (manager *ComposeAppManager) createBitcoinCoreExecutionSnapshot(ctx context
 }
 
 func (manager *ComposeAppManager) createBitcoinCoreInspectionSnapshot(ctx context.Context) (composeAppSnapshot, func(), error) {
-	_, composeRaw, err := manager.bitcoinCoreExecutionDefinition(ctx, false)
+	_, composeRaw, _, err := manager.bitcoinCoreExecutionDefinition(ctx, false)
 	if err != nil {
 		return composeAppSnapshot{}, func() {}, err
 	}
@@ -49,38 +49,30 @@ func (manager *ComposeAppManager) createBitcoinCoreInspectionSnapshot(ctx contex
 	return manager.createSnapshot(manifest, composeRaw, nil)
 }
 
-func (manager *ComposeAppManager) bitcoinCoreExecutionDefinition(ctx context.Context, requireConfig bool) (string, []byte, error) {
+func (manager *ComposeAppManager) bitcoinCoreExecutionDefinition(ctx context.Context, requireConfig bool) (string, []byte, bool, error) {
 	root := manager.PrivilegedAppsRoot
 	if root == "" {
 		root = defaultPrivilegedAppsRoot
 	}
 	root = filepath.Join(filepath.Clean(root), appmanifest.BitcoinCoreID)
 	if err := validateRootOwnedDirectory(root, 0700); err != nil {
-		return "", nil, errors.New("bitcoin execution root is not root-only")
+		return "", nil, false, errors.New("bitcoin execution root is not root-only")
 	}
-	dataDir, err := readStorageMetadata(filepath.Join(root, bitcoinCoreStorageDataDirFile))
+	entry, err := readBitcoinCoreEnrollment(root)
 	if err != nil {
-		return "", nil, errors.New("bitcoin storage enrollment is unavailable")
-	}
-	normalized, err := appmanifest.NormalizeBitcoinCoreDataDir(dataDir)
-	if err != nil || normalized != dataDir {
-		return "", nil, errors.New("bitcoin storage enrollment is invalid")
-	}
-	storageID, err := readStorageMetadata(filepath.Join(root, bitcoinCoreStorageIDFile))
-	if err != nil || !validStorageID(storageID) {
-		return "", nil, errors.New("bitcoin storage identity is invalid")
+		return "", nil, false, errors.New("bitcoin storage enrollment is unavailable or invalid")
 	}
 	if requireConfig {
 		configManager := &BitcoinCoreConfigManager{PrivilegedAppsRoot: manager.PrivilegedAppsRoot}
-		if _, err := configManager.Read(ctx, dataDir); err != nil {
-			return "", nil, errors.New("bitcoin config is not ready")
+		if _, err := configManager.Read(ctx, entry.dataDir); err != nil {
+			return "", nil, false, errors.New("bitcoin config is not ready")
 		}
 	}
-	composeRaw, err := appmanifest.BitcoinCoreCompose(dataDir, filepath.ToSlash(root))
+	composeRaw, err := appmanifest.BitcoinCoreComposeForEnrollment(entry.dataDir, filepath.ToSlash(root), entry.rebound)
 	if err != nil {
-		return "", nil, errors.New("bitcoin execution manifest is invalid")
+		return "", nil, false, errors.New("bitcoin execution manifest is invalid")
 	}
-	return root, []byte(composeRaw), nil
+	return root, []byte(composeRaw), entry.rebound, nil
 }
 
 func (manager *ComposeAppManager) validateBitcoinCoreLifecycleAttestation() error {

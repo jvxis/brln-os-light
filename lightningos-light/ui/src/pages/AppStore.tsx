@@ -60,6 +60,7 @@ type InstallPayload = {
   elements_rpc_password?: string
   confirm_bitcoin_restart?: boolean
   confirm_legacy_migration?: boolean
+  confirm_storage_rebind?: boolean
 }
 
 type PendingElevatedInstall = {
@@ -182,6 +183,7 @@ export default function AppStore() {
   const [bitcoinMode, setBitcoinMode] = useState<BitcoinMode>('remote')
   const [electrsStatus, setElectrsStatus] = useState<ElectrsStatus | null>(null)
   const [bitcoinCoreInstallOpen, setBitcoinCoreInstallOpen] = useState(false)
+  const [bitcoinStorageRebind, setBitcoinStorageRebind] = useState<{ payload: InstallPayload; path: string } | null>(null)
   const [bitcoinCoreUseStorageMount, setBitcoinCoreUseStorageMount] = useState(false)
   const [bitcoinCoreStorageTargets, setBitcoinCoreStorageTargets] = useState<StorageTarget[]>([])
   const [bitcoinCoreSelectedMount, setBitcoinCoreSelectedMount] = useState('')
@@ -324,6 +326,12 @@ export default function AppStore() {
     }
     if (err instanceof APIError && err.code === 'lnbits_credential_lnd_unavailable') {
       return t('appStore.lnbitsCredentialLndUnavailable')
+    }
+    if (err instanceof APIError && err.code === 'bitcoin_storage_target_mismatch') {
+      return t('appStore.bitcoinStorageRebindBody')
+    }
+    if (err instanceof APIError && err.code === 'bitcoin_storage_rebind_blocked') {
+      return t('appStore.bitcoinStorageRebindBlocked')
     }
     return err instanceof Error ? err.message : t(fallbackKey)
   }
@@ -649,7 +657,13 @@ export default function AppStore() {
       window.dispatchEvent(new CustomEvent('apps:changed', { detail: { id, action } }))
       loadApps()
     } catch (err) {
-      setMessage(appRequestErrorMessage(err, 'appStore.actionFailed'))
+      const path = payload?.storage_mount ? selectedBitcoinCoreStorageTarget?.suggested_path : payload?.data_dir
+      if (id === 'bitcoincore' && action === 'install' && payload && path && !payload.confirm_storage_rebind &&
+          err instanceof APIError && err.code === 'bitcoin_storage_target_mismatch') {
+        setBitcoinStorageRebind({ payload, path })
+      } else {
+        setMessage(appRequestErrorMessage(err, 'appStore.actionFailed'))
+      }
     } finally {
       setBusy((prev) => {
         const next = { ...prev }
@@ -660,7 +674,7 @@ export default function AppStore() {
   }
 
   const handleBitcoinCoreInstallConfirm = async () => {
-    const payload = bitcoinCoreUseStorageMount ? { storage_mount: bitcoinCoreSelectedMount } : {}
+    const payload = bitcoinCoreUseStorageMount ? { storage_mount: bitcoinCoreSelectedMount } : { data_dir: bitcoinCoreDefaultDataDir }
     setBitcoinCoreInstallOpen(false)
     await handleAction('bitcoincore', 'install', payload)
   }
@@ -1785,6 +1799,29 @@ export default function AppStore() {
               >
                 {t('appStore.install')}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bitcoinStorageRebind && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="bitcoin-storage-rebind" className="w-full max-w-lg space-y-4 rounded-lg border border-white/10 bg-ink p-5 shadow-xl">
+            <h3 id="bitcoin-storage-rebind" className="text-lg font-semibold">{t('appStore.bitcoinStorageRebindTitle')}</h3>
+            <p className="text-sm text-fog/70">{t('appStore.bitcoinStorageRebindBody')}</p>
+            <p className="break-all rounded-md border border-white/10 bg-black/20 px-3 py-2 font-mono text-xs text-fog/80">
+              {t('appStore.bitcoinStorageRebindPath', { path: bitcoinStorageRebind.path })}
+            </p>
+            <p className="text-sm text-amber-200">{t('appStore.bitcoinStorageRebindWarning')}</p>
+            <div className="flex flex-wrap justify-end gap-3">
+              <button className="btn-secondary" type="button" onClick={() => {
+                setBitcoinStorageRebind(null)
+                setBitcoinCoreInstallOpen(true)
+              }}>{t('common.cancel')}</button>
+              <button className="btn-primary" type="button" onClick={() => {
+                setBitcoinStorageRebind(null)
+                void handleAction('bitcoincore', 'install', { ...bitcoinStorageRebind.payload, confirm_storage_rebind: true })
+              }}>{t('appStore.bitcoinStorageRebindConfirm')}</button>
             </div>
           </div>
         </div>

@@ -81,6 +81,34 @@ func NewComposeAppManager(runner CommandRunner) *ComposeAppManager {
 	return &ComposeAppManager{Runner: runner, AppsRoot: defaultAppsRoot, PrivilegedAppsRoot: defaultPrivilegedAppsRoot}
 }
 
+// The broker operation lock serializes this check with App Store lifecycle
+// operations. An absent UI installation flag alone is not sufficient authority.
+func (manager *ComposeAppManager) requireBitcoinCoreUninstalledForStorageRebind(ctx context.Context) error {
+	if manager == nil || manager.Runner == nil {
+		return errBitcoinStorageRebindBlocked
+	}
+	sourceRoot, executionRoot := manager.AppsRoot, manager.PrivilegedAppsRoot
+	if sourceRoot == "" {
+		sourceRoot = defaultAppsRoot
+	}
+	if executionRoot == "" {
+		executionRoot = defaultPrivilegedAppsRoot
+	}
+	for _, root := range []string{sourceRoot, executionRoot} {
+		path := filepath.Join(root, appmanifest.BitcoinCoreID, appmanifest.BitcoinCoreComposeFile)
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			return errBitcoinStorageRebindBlocked
+		}
+	}
+	containers, err := manager.Runner.Run(ctx, dockerPath, "ps", "--all",
+		"--filter", "label=com.docker.compose.project="+appmanifest.BitcoinCoreProject,
+		"--format", "{{.ID}}")
+	if err != nil || strings.TrimSpace(containers) != "" {
+		return errBitcoinStorageRebindBlocked
+	}
+	return nil
+}
+
 func (manager *ComposeAppManager) EnsureFirewallAccess(ctx context.Context, appID string, dryRun bool) (AppFirewallState, error) {
 	var state AppFirewallState
 	if manager == nil || manager.Runner == nil {

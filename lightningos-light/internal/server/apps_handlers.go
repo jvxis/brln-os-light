@@ -196,6 +196,10 @@ func appBrokerDiagnostic(err error) (string, string, bool) {
 		return brokerErr.Code, appLNbitsCredentialNotEnrolledMessage, true
 	case privileged.ErrorCodeLNbitsCredentialLNDUnavailable:
 		return brokerErr.Code, appLNbitsCredentialLNDUnavailableMessage, true
+	case privileged.ErrorCodeBitcoinStorageTargetMismatch:
+		return brokerErr.Code, "The selected directory differs from the registered Bitcoin Core directory. Confirm the change only after uninstalling Bitcoin Core.", true
+	case privileged.ErrorCodeBitcoinStorageRebindBlocked:
+		return brokerErr.Code, "Could not verify Bitcoin Core was uninstalled and its App Store containers were removed. The registered directory was not changed.", true
 	default:
 		return "", "", false
 	}

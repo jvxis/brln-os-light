@@ -1364,6 +1364,7 @@ export const updateTelegramNotifications = (payload: {
   system_summary_enabled?: boolean
   system_summary_interval_min?: number
   resource_alerts_enabled?: boolean
+  chan_recovery_alerts_enabled?: boolean
 }) => request('/api/notifications/telegram', { method: 'POST', body: JSON.stringify(payload) })
 
 export const getTelegramBackupConfig = () =>
@@ -2422,7 +2423,7 @@ export const updateMagmaSettings = (payload: {
   request('/api/apps/magma-sales/settings', { method: 'POST', body: JSON.stringify(payload) })
 
 export const getAppAdminPassword = (id: string) => request(`/api/apps/${id}/admin-password`)
-export const installApp = (id: string, payload?: { electrum_source?: 'local' | 'club'; data_dir?: string; storage_mount?: string; elements_mode?: 'local' | 'remote'; elements_rpc_url?: string; elements_rpc_user?: string; elements_rpc_password?: string; confirm_bitcoin_restart?: boolean; confirm_legacy_migration?: boolean }) =>
+export const installApp = (id: string, payload?: { electrum_source?: 'local' | 'club'; data_dir?: string; storage_mount?: string; elements_mode?: 'local' | 'remote'; elements_rpc_url?: string; elements_rpc_user?: string; elements_rpc_password?: string; confirm_bitcoin_restart?: boolean; confirm_legacy_migration?: boolean; confirm_storage_rebind?: boolean }) =>
   request(`/api/apps/${id}/install`, { method: 'POST', body: JSON.stringify(payload ?? {}) })
 export const uninstallApp = (id: string) =>
   request(`/api/apps/${id}/uninstall`, { method: 'POST', body: JSON.stringify({ confirm: true, app_id: id }) })

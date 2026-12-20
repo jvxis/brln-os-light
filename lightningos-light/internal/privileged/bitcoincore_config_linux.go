@@ -378,13 +378,9 @@ func (manager *BitcoinCoreConfigManager) openEnrolledDataDir(dataDir string) (in
 		return -1, err
 	}
 	root := manager.storageRoot()
-	storedDataDir, err := readStorageMetadata(filepath.Join(root, bitcoinCoreStorageDataDirFile))
-	if err != nil || storedDataDir != dataDir {
+	entry, err := readBitcoinCoreEnrollment(root)
+	if err != nil || entry.dataDir != dataDir {
 		return -1, errors.New("bitcoin config storage enrollment is invalid")
-	}
-	storageID, err := readStorageMetadata(filepath.Join(root, bitcoinCoreStorageIDFile))
-	if err != nil || !validStorageID(storageID) {
-		return -1, errors.New("bitcoin config storage identity is invalid")
 	}
 
 	directoryFD, err := unix.Openat2(unix.AT_FDCWD, dataDir, &unix.OpenHow{
@@ -420,7 +416,7 @@ func (manager *BitcoinCoreConfigManager) openEnrolledDataDir(dataDir string) (in
 		return -1, errors.New("bitcoin config storage marker is unsafe")
 	}
 	raw, err := io.ReadAll(io.LimitReader(marker, 129))
-	if err != nil || string(raw) != storageID+"\n" {
+	if err != nil || string(raw) != entry.id+"\n" {
 		_ = unix.Close(directoryFD)
 		return -1, errors.New("bitcoin config storage marker does not match")
 	}

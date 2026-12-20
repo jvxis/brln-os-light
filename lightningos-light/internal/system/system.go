@@ -1160,6 +1160,10 @@ func configuredBitcoinCoreConfigClient() (PrivilegedClient, bitcoinCoreConfigPri
 }
 
 func EnsureBitcoinCoreStorageWithBroker(ctx context.Context, dataDir string) (bool, error) {
+	return EnsureBitcoinCoreStorageWithBrokerOptions(ctx, dataDir, false)
+}
+
+func EnsureBitcoinCoreStorageWithBrokerOptions(ctx context.Context, dataDir string, confirmRebind bool) (bool, error) {
 	privilegedState.RLock()
 	client := privilegedState.client
 	privilegedState.RUnlock()
@@ -1168,7 +1172,19 @@ func EnsureBitcoinCoreStorageWithBroker(ctx context.Context, dataDir string) (bo
 	}
 	switch client.Mode() {
 	case "enforce":
-		status, err := client.EnsureBitcoinCoreStorage(ctx, dataDir, false)
+		var status string
+		var err error
+		if confirmRebind {
+			rebindClient, ok := client.(interface {
+				EnsureBitcoinCoreStorageWithOptions(context.Context, string, bool, bool) (string, error)
+			})
+			if !ok {
+				return true, errors.New("bitcoin storage replacement requires an updated broker client")
+			}
+			status, err = rebindClient.EnsureBitcoinCoreStorageWithOptions(ctx, dataDir, false, true)
+		} else {
+			status, err = client.EnsureBitcoinCoreStorage(ctx, dataDir, false)
+		}
 		if err != nil {
 			return true, err
 		}

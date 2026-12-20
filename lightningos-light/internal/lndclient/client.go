@@ -1125,7 +1125,7 @@ func (c *Client) RuntimeInfo(ctx context.Context, force bool) (RuntimeInfo, erro
 		defer release()
 
 		client := lnrpc.NewLightningClient(conn)
-		info, rpcErr := client.GetInfo(ctx, &lnrpc.GetInfoRequest{})
+		info, rpcErr := GetInfoWithRetry(ctx, client)
 		if rpcErr != nil {
 			c.recordRuntimeInfoFailure(rpcErr)
 			return c.CachedRuntimeInfo(), rpcErr
@@ -4449,7 +4449,7 @@ func (c *Client) ListRecent(ctx context.Context, limit int) ([]RecentActivity, e
 	paymentItems, payErr := listRecentPaymentsWithFallback(ctx, client, limit)
 	pubkey := strings.TrimSpace(c.CachedPubkey())
 	if pubkey == "" {
-		if info, infoErr := client.GetInfo(ctx, &lnrpc.GetInfoRequest{}); infoErr == nil && info != nil {
+		if info, infoErr := GetInfoWithRetry(ctx, client); infoErr == nil && info != nil {
 			pubkey = strings.TrimSpace(info.IdentityPubkey)
 		}
 	}
@@ -4658,7 +4658,7 @@ func (c *Client) ListOnchainRange(ctx context.Context, start time.Time, end time
 func (c *Client) buildLightningActivity(ctx context.Context, client lnrpc.LightningClient, invoices []*lnrpc.Invoice, paymentItems []*lnrpc.Payment) ([]RecentActivity, error) {
 	pubkey := strings.TrimSpace(c.CachedPubkey())
 	if pubkey == "" {
-		if info, infoErr := client.GetInfo(ctx, &lnrpc.GetInfoRequest{}); infoErr == nil && info != nil {
+		if info, infoErr := GetInfoWithRetry(ctx, client); infoErr == nil && info != nil {
 			pubkey = strings.TrimSpace(info.IdentityPubkey)
 		}
 	}
@@ -4910,7 +4910,7 @@ func listPaymentsInRange(ctx context.Context, client lnrpc.LightningClient, star
 
 func (c *Client) listOnchainRangeWithClient(ctx context.Context, client lnrpc.LightningClient, start time.Time, end time.Time) ([]RecentActivity, error) {
 	startHeight := int32(0)
-	if info, infoErr := client.GetInfo(ctx, &lnrpc.GetInfoRequest{}); infoErr == nil && info != nil && info.BlockHeight > 0 {
+	if info, infoErr := GetInfoWithRetry(ctx, client); infoErr == nil && info != nil && info.BlockHeight > 0 {
 		rangeHours := end.Sub(start).Hours()
 		if rangeHours > 0 {
 			windowBlocks := int64(math.Ceil(rangeHours / 24 * float64(walletActivityApproxBlocksPerDay)))
@@ -5210,7 +5210,7 @@ func (c *Client) ListOnchain(ctx context.Context, limit int) ([]RecentActivity, 
 
 	client := lnrpc.NewLightningClient(conn)
 	var startHeight int32
-	if info, infoErr := client.GetInfo(ctx, &lnrpc.GetInfoRequest{}); infoErr == nil && info != nil && info.BlockHeight > 0 {
+	if info, infoErr := GetInfoWithRetry(ctx, client); infoErr == nil && info != nil && info.BlockHeight > 0 {
 		height := int64(info.BlockHeight)
 		if height > recentOnchainWindowBlocks {
 			startHeight = int32(height - recentOnchainWindowBlocks)

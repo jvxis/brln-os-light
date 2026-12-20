@@ -45,38 +45,41 @@ func telegramBalanceSummaryTimeout() time.Duration {
 }
 
 type telegramNotificationSettings struct {
-	ScbBackupEnabled         bool
-	ActivityMirrorEnabled    bool
-	AutofeeSummaryEnabled    bool
-	SummaryEnabled           bool
-	SummaryIntervalMin       int
-	SummaryLastSentAt        *time.Time
-	SystemSummaryEnabled     bool
-	SystemSummaryIntervalMin int
-	SystemSummaryLastSentAt  *time.Time
-	ResourceAlertsEnabled    bool
-	LastUpdateID             int64
+	ScbBackupEnabled          bool
+	ActivityMirrorEnabled     bool
+	AutofeeSummaryEnabled     bool
+	SummaryEnabled            bool
+	SummaryIntervalMin        int
+	SummaryLastSentAt         *time.Time
+	SystemSummaryEnabled      bool
+	SystemSummaryIntervalMin  int
+	SystemSummaryLastSentAt   *time.Time
+	ResourceAlertsEnabled     bool
+	ChanRecoveryAlertsEnabled bool
+	LastUpdateID              int64
 }
 
 type telegramNotificationUpdate struct {
-	ScbBackupEnabled         *bool
-	ActivityMirrorEnabled    *bool
-	AutofeeSummaryEnabled    *bool
-	SummaryEnabled           *bool
-	SummaryIntervalMin       *int
-	SystemSummaryEnabled     *bool
-	SystemSummaryIntervalMin *int
-	ResourceAlertsEnabled    *bool
+	ScbBackupEnabled          *bool
+	ActivityMirrorEnabled     *bool
+	AutofeeSummaryEnabled     *bool
+	SummaryEnabled            *bool
+	SummaryIntervalMin        *int
+	SystemSummaryEnabled      *bool
+	SystemSummaryIntervalMin  *int
+	ResourceAlertsEnabled     *bool
+	ChanRecoveryAlertsEnabled *bool
 }
 
 func defaultTelegramNotificationSettings() telegramNotificationSettings {
 	return telegramNotificationSettings{
-		ScbBackupEnabled:         true,
-		SummaryEnabled:           false,
-		SummaryIntervalMin:       telegramSummaryIntervalDefault,
-		SystemSummaryEnabled:     false,
-		SystemSummaryIntervalMin: telegramSummaryIntervalDefault,
-		ResourceAlertsEnabled:    true,
+		ScbBackupEnabled:          true,
+		SummaryEnabled:            false,
+		SummaryIntervalMin:        telegramSummaryIntervalDefault,
+		SystemSummaryEnabled:      false,
+		SystemSummaryIntervalMin:  telegramSummaryIntervalDefault,
+		ResourceAlertsEnabled:     true,
+		ChanRecoveryAlertsEnabled: true,
 	}
 }
 
@@ -112,6 +115,7 @@ select scb_backup_enabled,
   system_summary_interval_min,
   system_summary_last_sent_at,
   resource_alerts_enabled,
+  chan_recovery_alerts_enabled,
   last_update_id
 from telegram_notification_settings
 where id=$1
@@ -126,6 +130,7 @@ where id=$1
 		&settings.SystemSummaryIntervalMin,
 		&systemLastSent,
 		&settings.ResourceAlertsEnabled,
+		&settings.ChanRecoveryAlertsEnabled,
 		&settings.LastUpdateID,
 	)
 	if err != nil {
@@ -162,9 +167,10 @@ insert into telegram_notification_settings (
   system_summary_interval_min,
   system_summary_last_sent_at,
   resource_alerts_enabled,
+  chan_recovery_alerts_enabled,
   last_update_id,
   updated_at
- ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
+ ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now())
 on conflict (id) do update set
   scb_backup_enabled=excluded.scb_backup_enabled,
   activity_mirror_enabled=excluded.activity_mirror_enabled,
@@ -176,6 +182,7 @@ on conflict (id) do update set
   system_summary_interval_min=excluded.system_summary_interval_min,
   system_summary_last_sent_at=excluded.system_summary_last_sent_at,
   resource_alerts_enabled=excluded.resource_alerts_enabled,
+  chan_recovery_alerts_enabled=excluded.chan_recovery_alerts_enabled,
   last_update_id=excluded.last_update_id,
   updated_at=now()
 	`, telegramSettingsID,
@@ -189,6 +196,7 @@ on conflict (id) do update set
 		settings.SystemSummaryIntervalMin,
 		settings.SystemSummaryLastSentAt,
 		settings.ResourceAlertsEnabled,
+		settings.ChanRecoveryAlertsEnabled,
 		settings.LastUpdateID,
 	)
 	return err
@@ -230,6 +238,9 @@ func updateTelegramNotificationSettings(ctx context.Context, db *pgxpool.Pool, u
 	}
 	if update.ResourceAlertsEnabled != nil {
 		settings.ResourceAlertsEnabled = *update.ResourceAlertsEnabled
+	}
+	if update.ChanRecoveryAlertsEnabled != nil {
+		settings.ChanRecoveryAlertsEnabled = *update.ChanRecoveryAlertsEnabled
 	}
 	settings.SummaryIntervalMin = normalizeTelegramSummaryInterval(settings.SummaryIntervalMin)
 	settings.SystemSummaryIntervalMin = normalizeTelegramSummaryInterval(settings.SystemSummaryIntervalMin)
@@ -296,16 +307,17 @@ func (s *Server) handleTelegramNotificationsGet(w http.ResponseWriter, r *http.R
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"chat_id":                     cfg.ChatID,
-		"bot_token_set":               cfg.BotToken != "",
-		"scb_backup_enabled":          settings.ScbBackupEnabled,
-		"activity_mirror_enabled":     settings.ActivityMirrorEnabled,
-		"autofee_summary_enabled":     settings.AutofeeSummaryEnabled,
-		"summary_enabled":             settings.SummaryEnabled,
-		"summary_interval_min":        settings.SummaryIntervalMin,
-		"system_summary_enabled":      settings.SystemSummaryEnabled,
-		"system_summary_interval_min": settings.SystemSummaryIntervalMin,
-		"resource_alerts_enabled":     settings.ResourceAlertsEnabled,
+		"chat_id":                      cfg.ChatID,
+		"bot_token_set":                cfg.BotToken != "",
+		"scb_backup_enabled":           settings.ScbBackupEnabled,
+		"activity_mirror_enabled":      settings.ActivityMirrorEnabled,
+		"autofee_summary_enabled":      settings.AutofeeSummaryEnabled,
+		"summary_enabled":              settings.SummaryEnabled,
+		"summary_interval_min":         settings.SummaryIntervalMin,
+		"system_summary_enabled":       settings.SystemSummaryEnabled,
+		"system_summary_interval_min":  settings.SystemSummaryIntervalMin,
+		"resource_alerts_enabled":      settings.ResourceAlertsEnabled,
+		"chan_recovery_alerts_enabled": settings.ChanRecoveryAlertsEnabled,
 	})
 }
 
@@ -320,16 +332,17 @@ func (s *Server) handleTelegramNotificationsPost(w http.ResponseWriter, r *http.
 	}
 
 	var req struct {
-		BotToken                 *string `json:"bot_token"`
-		ChatID                   *string `json:"chat_id"`
-		ScbBackupEnabled         *bool   `json:"scb_backup_enabled"`
-		ActivityMirrorEnabled    *bool   `json:"activity_mirror_enabled"`
-		AutofeeSummaryEnabled    *bool   `json:"autofee_summary_enabled"`
-		SummaryEnabled           *bool   `json:"summary_enabled"`
-		SummaryIntervalMin       *int    `json:"summary_interval_min"`
-		SystemSummaryEnabled     *bool   `json:"system_summary_enabled"`
-		SystemSummaryIntervalMin *int    `json:"system_summary_interval_min"`
-		ResourceAlertsEnabled    *bool   `json:"resource_alerts_enabled"`
+		BotToken                  *string `json:"bot_token"`
+		ChatID                    *string `json:"chat_id"`
+		ScbBackupEnabled          *bool   `json:"scb_backup_enabled"`
+		ActivityMirrorEnabled     *bool   `json:"activity_mirror_enabled"`
+		AutofeeSummaryEnabled     *bool   `json:"autofee_summary_enabled"`
+		SummaryEnabled            *bool   `json:"summary_enabled"`
+		SummaryIntervalMin        *int    `json:"summary_interval_min"`
+		SystemSummaryEnabled      *bool   `json:"system_summary_enabled"`
+		SystemSummaryIntervalMin  *int    `json:"system_summary_interval_min"`
+		ResourceAlertsEnabled     *bool   `json:"resource_alerts_enabled"`
+		ChanRecoveryAlertsEnabled *bool   `json:"chan_recovery_alerts_enabled"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -376,18 +389,19 @@ func (s *Server) handleTelegramNotificationsPost(w http.ResponseWriter, r *http.
 		}
 	}
 
-	if req.ScbBackupEnabled != nil || req.ActivityMirrorEnabled != nil || req.AutofeeSummaryEnabled != nil || req.SummaryEnabled != nil || req.SummaryIntervalMin != nil || req.SystemSummaryEnabled != nil || req.SystemSummaryIntervalMin != nil || req.ResourceAlertsEnabled != nil {
+	if req.ScbBackupEnabled != nil || req.ActivityMirrorEnabled != nil || req.AutofeeSummaryEnabled != nil || req.SummaryEnabled != nil || req.SummaryIntervalMin != nil || req.SystemSummaryEnabled != nil || req.SystemSummaryIntervalMin != nil || req.ResourceAlertsEnabled != nil || req.ChanRecoveryAlertsEnabled != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
 		settings, err := updateTelegramNotificationSettings(ctx, s.db, telegramNotificationUpdate{
-			ScbBackupEnabled:         req.ScbBackupEnabled,
-			ActivityMirrorEnabled:    req.ActivityMirrorEnabled,
-			AutofeeSummaryEnabled:    req.AutofeeSummaryEnabled,
-			SummaryEnabled:           req.SummaryEnabled,
-			SummaryIntervalMin:       req.SummaryIntervalMin,
-			SystemSummaryEnabled:     req.SystemSummaryEnabled,
-			SystemSummaryIntervalMin: req.SystemSummaryIntervalMin,
-			ResourceAlertsEnabled:    req.ResourceAlertsEnabled,
+			ScbBackupEnabled:          req.ScbBackupEnabled,
+			ActivityMirrorEnabled:     req.ActivityMirrorEnabled,
+			AutofeeSummaryEnabled:     req.AutofeeSummaryEnabled,
+			SummaryEnabled:            req.SummaryEnabled,
+			SummaryIntervalMin:        req.SummaryIntervalMin,
+			SystemSummaryEnabled:      req.SystemSummaryEnabled,
+			SystemSummaryIntervalMin:  req.SystemSummaryIntervalMin,
+			ResourceAlertsEnabled:     req.ResourceAlertsEnabled,
+			ChanRecoveryAlertsEnabled: req.ChanRecoveryAlertsEnabled,
 		})
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -1226,11 +1240,10 @@ func uniqueStrings(values []string) []string {
 
 func telegramActivityMirrorMessage(evt Notification) string {
 	if evt.Type == "channel" && evt.Action == "recovery" {
-		msg := fmt.Sprintf("Channel recovery: %s | peer %s | %s", evt.Status, shortIdentifier(evt.PeerPubkey), evt.Memo)
-		if len(msg) > 3900 {
-			msg = msg[:3897] + "..."
-		}
-		return msg
+		// Channel auto-heal has its own Telegram alert (chan_recovery_alerts_enabled),
+		// sent only when the operator should look; mirroring every outcome here
+		// repeated it and flooded the chat while a peer was flapping.
+		return ""
 	}
 	typeLabel := telegramNotificationTypeLabel(evt.Type)
 	if evt.Type == "channel" && evt.ChannelPrivate != nil && *evt.ChannelPrivate {

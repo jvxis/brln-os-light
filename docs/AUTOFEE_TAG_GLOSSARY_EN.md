@@ -27,6 +27,7 @@ Notes:
 - `stepcap-lock`: target wanted a move, but step cap kept `same-ppm`.
 - `floor-lock`: final fee is pinned at floor.
 - `floor-relax-stall`: floor was relaxed under stall logic to unlock convergence.
+- `stall-relax-abs-stock`: the stalled floor was relaxed because the channel, despite a low percentage, holds a balance worth 20% of the node's median channel.
 - `reversal-guard`: first opposite-direction move was blocked (hysteresis guard).
 - `reversal-confirmed`: opposite-direction move was allowed after confirmation rounds.
 - `downcap-general`: general per-round downward cap was applied (conservative drop limiter).
@@ -54,6 +55,10 @@ Notes:
 ## Market anchors and floor behavior
 - `sink-floor`: sink-specific minimum floor applied.
 - `outrate-floor`: floor anchored to observed outbound market rate.
+- `outrate-floor-thin-volume`: the window's sale price did not become the floor because the volume sold was below the minimum (0.5% of capacity per day of window).
+- `peg-paused-thin-volume`: peg to the sale price paused for the same reason.
+- `outrate-anchor-thin-volume`: the target was not pulled toward the sale price for the same reason.
+- `class-thin-volume-hold`: the channel class was kept because the window's volume (inbound + outbound) was below the minimum needed to reclassify.
 - `revfloor`: floor anchored to revenue/history.
 - `peg`: floor pegged to market/reference rate.
 - `peg-grace`: peg grace period active.
@@ -153,6 +158,7 @@ Notes:
 - `seed:ratio<factor>`: seed adjusted by ratio multiplier.
 - `seed:outrate`: seed derived from outbound rate history.
 - `seed:mem`: seed taken from local memory/history.
+- `seed:peer-sale`: the channel has no sale evidence of its own yet, so the reference is the price the node realized on its other channels with the same peer.
 - `seed:default`: default seed used.
 - `seed:guard`: seed guardrail applied.
 - `seed:shock-up` / `seed:shock-down`: seed changed abruptly on a mature channel without local signal.

@@ -14,7 +14,7 @@ func (c *Client) MeshMainnetReady(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	info, err := lnrpc.NewLightningClient(conn).GetInfo(ctx, &lnrpc.GetInfoRequest{})
+	info, err := GetInfoWithRetry(ctx, lnrpc.NewLightningClient(conn))
 	if err != nil {
 		return err
 	}

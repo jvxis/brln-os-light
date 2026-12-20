@@ -35,8 +35,26 @@ type chanRecoveryPeer struct {
 	Attempts    []time.Time `json:"attempts"`
 	VerifyUntil time.Time   `json:"verify_until,omitempty"`
 	Points      []string    `json:"channel_points,omitempty"`
-	Since       time.Time   `json:"-"`
-	LastSeen    time.Time   `json:"-"`
+	Alias       string      `json:"alias,omitempty"`
+	// AlertedAt is when the last Telegram alert ("exhausted") went out for this
+	// peer; AlertOpen stays true until the "recovered" message closes it.
+	AlertedAt time.Time `json:"alerted_at,omitempty"`
+	AlertOpen bool      `json:"alert_open,omitempty"`
+	Since     time.Time `json:"-"`
+	LastSeen  time.Time `json:"-"`
+}
+
+// chanRecoveryEvent is a recovery outcome (failed, exhausted or recovered).
+// Every outcome goes to the notifications card; Telegram is set only for the
+// ones worth a message: the first "exhausted" of a peer in 24 hours, and the
+// "recovered" that follows an alert.
+type chanRecoveryEvent struct {
+	Pubkey   string
+	Alias    string
+	State    string
+	Detail   string
+	At       time.Time
+	Telegram bool
 }
 
 // Owned exclusively by the healer's serialized tick. Observation is deliberately
@@ -49,7 +67,7 @@ type chanPeerRecovery struct {
 	peers   map[string]*chanRecoveryPeer
 	loadErr error
 	dirty   bool
-	notify  func(string, string, string, time.Time)
+	notify  func(chanRecoveryEvent)
 }
 
 func newChanPeerRecovery(lnd chanRecoveryLND, logger *log.Logger, path string, wait time.Duration) *chanPeerRecovery {
@@ -147,9 +165,36 @@ func (r *chanPeerRecovery) event(p *chanRecoveryPeer, state, detail string, now 
 	if changed && r.logger != nil {
 		r.logger.Printf("chan-heal recovery: peer=%s state=%s detail=%s", shortIdentifier(p.Pubkey), state, detail)
 	}
-	if changed && r.notify != nil && (state == "failed" || state == "exhausted" || state == "recovered") {
-		r.notify(p.Pubkey, state, detail, now)
+	if !changed || (state != "failed" && state != "exhausted" && state != "recovered") {
+		return
 	}
+	telegram := false
+	switch state {
+	case "exhausted":
+		// A flapping peer goes exhausted -> recovered -> exhausted many times a
+		// day; one alert per peer per budget window is enough.
+		if p.AlertedAt.IsZero() || now.Sub(p.AlertedAt) >= chanRecoveryWindow {
+			telegram = true
+			p.AlertedAt, p.AlertOpen = now, true
+		}
+	case "recovered":
+		if p.AlertOpen {
+			telegram = true
+			p.AlertOpen = false
+		}
+	}
+	if r.notify != nil {
+		r.notify(chanRecoveryEvent{Pubkey: p.Pubkey, Alias: p.Alias, State: state, Detail: detail, At: now, Telegram: telegram})
+	}
+}
+
+func recoveryAlias(channels []lndclient.ChannelInfo) string {
+	for _, ch := range channels {
+		if alias := strings.TrimSpace(ch.PeerAlias); alias != "" {
+			return alias
+		}
+	}
+	return ""
 }
 
 func recoveryChannels(channels []lndclient.ChannelInfo) map[string][]lndclient.ChannelInfo {
@@ -236,6 +281,9 @@ func (r *chanPeerRecovery) step(now time.Time, interval time.Duration, channels 
 			}
 		}
 		p.Attempts = kept
+		if alias := recoveryAlias(group); alias != "" {
+			p.Alias = alias
+		}
 		_, online := connected[key]
 		if !p.VerifyUntil.IsZero() {
 			allActive := len(group) > 0 && online && strings.Join(recoveryPoints(group), ",") == strings.Join(p.Points, ",")

@@ -84,7 +84,7 @@ func (c *Client) SelfPubkey(ctx context.Context) (string, error) {
 	defer conn.Close()
 
 	client := lnrpc.NewLightningClient(conn)
-	info, err := client.GetInfo(ctx, &lnrpc.GetInfoRequest{})
+	info, err := GetInfoWithRetry(ctx, client)
 	if err != nil {
 		return "", err
 	}

@@ -26,7 +26,7 @@ func (c *Client) ProbeConfigState(ctx context.Context) (string, error) {
 			return "", err
 		}
 		defer admin.Close()
-		_, err = lnrpc.NewLightningClient(admin).GetInfo(ctx, &lnrpc.GetInfoRequest{})
+		_, err = GetInfoWithRetry(ctx, lnrpc.NewLightningClient(admin))
 		if err != nil {
 			return "", err
 		}

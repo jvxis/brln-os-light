@@ -229,6 +229,7 @@ const (
 	classificationSourceBiasMax         = -0.35
 	classificationRouterBiasAbsMax      = 0.25
 	classificationLabelSwitchMinDelta   = 0.07
+	classificationMinForwards           = 4
 	defaultInboundDiscountMaxRatio      = 0.90
 	inboundDiscountGraceRounds          = 2
 	inboundDiscountDecayFraction        = 0.25
@@ -3055,6 +3056,7 @@ type autofeeEngine struct {
 	automationIntentConfig AutomationIntentConfig
 	automationIntents      map[uint64][]AutomationIntent
 	recentChanges          map[uint64]autofeeRecentChangeStats
+	peerOutStats           map[string]forwardStat
 	now                    time.Time
 	nativeSeedCache        map[string]autofeeSeedResult
 	nativeSeedV2Cache      map[string]autofeeSeedV2Result
@@ -3116,6 +3118,7 @@ type autofeeCalibration struct {
 	ChannelCount          int
 	TotalCapacitySat      int64
 	AvgCapacitySat        int64
+	MedianCapacitySat     int64
 	LocalCapacitySat      int64
 	LocalRatio            float64
 	HTLCNodeFactor        float64
@@ -3314,6 +3317,7 @@ func (e *autofeeEngine) calibrateNode(channels []lndclient.ChannelInfo, state ma
 	totalCap := int64(0)
 	totalLocal := int64(0)
 	chanCount := 0
+	capVals := []float64{}
 	for _, ch := range channels {
 		if !ch.Active {
 			continue
@@ -3321,6 +3325,9 @@ func (e *autofeeEngine) calibrateNode(channels []lndclient.ChannelInfo, state ma
 		chanCount++
 		totalCap += ch.CapacitySat
 		totalLocal += ch.LocalBalanceSat
+		if ch.CapacitySat > 0 {
+			capVals = append(capVals, float64(ch.CapacitySat))
+		}
 		st := state[ch.ChannelID]
 		baseline := 0
 		if st != nil && st.BaselineFwd7d > 0 {
@@ -3409,6 +3416,7 @@ func (e *autofeeEngine) calibrateNode(channels []lndclient.ChannelInfo, state ma
 	e.calib.TotalCapacitySat = totalCap
 	e.calib.LocalCapacitySat = totalLocal
 	e.calib.AvgCapacitySat = avgCap
+	e.calib.MedianCapacitySat = int64(math.Round(percentile(capVals, 0.50)))
 	e.calib.LocalRatio = localRatio
 	e.calib.LowOutThresh = lowOutThresh
 	e.calib.LowOutProtectThresh = lowOutProtectThresh
@@ -4244,6 +4252,7 @@ func (e *autofeeEngine) Execute(ctx context.Context, dryRun bool, reason string)
 	errorLines := []autofeeLogEntry{}
 	explorerLines := []autofeeLogEntry{}
 	desiredRefillIntents := []AutomationIntent{}
+	e.peerOutStats = aggregatePeerOutStats(channels, forwardStats)
 	for _, ch := range channels {
 		if !ch.Active {
 			summary.inactive++
@@ -5406,6 +5415,84 @@ func hasStagnationRecoveryFlow(forwardCount1d int, outAmt1dSat int64, capacitySa
 		return false
 	}
 	return outAmt1dSat >= minStagnationRecoveryOutSat(capacitySat)
+}
+
+// minFlowEvidenceSat is the volume a channel has to move over the lookback
+// window before its forwards count as evidence of a price or of a direction.
+// It reuses the per-day share of capacity that already defines stagnation
+// recovery, so a few small forwards on a large channel are not read as a
+// market signal. Being a share of capacity, it scales with the channel.
+func minFlowEvidenceSat(capacitySat int64, lookbackDays int) int64 {
+	if capacitySat <= 0 {
+		return 0
+	}
+	if lookbackDays <= 0 {
+		lookbackDays = 1
+	}
+	return int64(math.Ceil(float64(capacitySat) * stagnationExitMinOutCapFrac * float64(lookbackDays)))
+}
+
+func hasFlowEvidence(amtSat int64, capacitySat int64, lookbackDays int) bool {
+	return amtSat >= minFlowEvidenceSat(capacitySat, lookbackDays)
+}
+
+// hasStallRelaxStock tells whether a channel holds enough outbound for a
+// stalled floor to be worth relaxing. The share of the channel's own capacity
+// is the usual test; a channel larger than the node's median also qualifies
+// when it holds the same share of a median channel in absolute terms, because
+// a small percentage of a large channel is still stock that can be sold. The
+// second result reports that the absolute test was the one that passed.
+func hasStallRelaxStock(outRatio float64, localBalanceSat int64, medianCapacitySat int64) (bool, bool) {
+	if outRatio >= stallFloorRelaxMinOutRatio {
+		return true, false
+	}
+	if medianCapacitySat <= 0 || localBalanceSat <= 0 {
+		return false, false
+	}
+	minStockSat := int64(math.Ceil(float64(medianCapacitySat) * stallFloorRelaxMinOutRatio))
+	return localBalanceSat >= minStockSat, localBalanceSat >= minStockSat
+}
+
+// aggregatePeerOutStats sums the outbound forwards of the lookback window by
+// peer, across every channel the node has with that peer.
+func aggregatePeerOutStats(channels []lndclient.ChannelInfo, forwardStats map[uint64]forwardStat) map[string]forwardStat {
+	out := map[string]forwardStat{}
+	for _, ch := range channels {
+		pubkey := strings.TrimSpace(ch.RemotePubkey)
+		if pubkey == "" || ch.ChannelID == 0 {
+			continue
+		}
+		fs, ok := forwardStats[ch.ChannelID]
+		if !ok || fs.Count <= 0 || fs.AmtMsat <= 0 {
+			continue
+		}
+		agg := out[pubkey]
+		agg.FeeMsat += fs.FeeMsat
+		agg.AmtMsat += fs.AmtMsat
+		agg.Count += fs.Count
+		out[pubkey] = agg
+	}
+	return out
+}
+
+// peerSaleReferencePpm returns the price the node realized on the other
+// channels it has with the same peer during the lookback window. It only
+// answers when those channels sold enough to count as evidence for a channel
+// of this size, so it is the node's own proof of what this peer pays and a
+// better starting reference than the market seed for a channel that has not
+// sold yet.
+func peerSaleReferencePpm(peerOut forwardStat, own forwardStat, capacitySat int64, lookbackDays int) (int, bool) {
+	count := peerOut.Count - own.Count
+	amtMsat := peerOut.AmtMsat - own.AmtMsat
+	feeMsat := peerOut.FeeMsat - own.FeeMsat
+	if count < int64(outrateFloorMinFwds) || amtMsat <= 0 || feeMsat <= 0 {
+		return 0, false
+	}
+	if !hasFlowEvidence(amtMsat/1000, capacitySat, lookbackDays) {
+		return 0, false
+	}
+	ppm := ppmMsat(feeMsat, amtMsat)
+	return ppm, ppm > 0
 }
 
 func minOutFallback21dSat(capacitySat int64) int64 {
@@ -10236,7 +10323,11 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 	}
 	st.BiasEma = biasEma
 
-	classLabel, classConf := classifyChannel(biasEma, outRatio, inb.Count, fwd.Count, st.ClassLabel, st.ClassConf)
+	classInCount, classOutCount, classThinVolumeHold := classificationFlowCounts(inb.Count, fwd.Count, inAmtSat, outAmtSat, ch.CapacitySat, e.cfg.LookbackDays)
+	classLabel, classConf := classifyChannel(biasEma, outRatio, classInCount, classOutCount, st.ClassLabel, st.ClassConf)
+	// The sale price of the window only anchors floors and targets when the
+	// window carried real volume. The 21d fallback has its own volume test.
+	outrateEvidence := outFrom21dFallback || hasFlowEvidence(outAmtSat, ch.CapacitySat, e.cfg.LookbackDays)
 	st.ClassLabel = classLabel
 	st.ClassConf = classConf
 
@@ -10313,6 +10404,15 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 	seed, _, peerMarketSkew, seedTags := e.seedForChannel(ch.RemotePubkey, st)
 	if seed <= 0 {
 		seed = 200
+	}
+	// A channel without sale evidence of its own starts from what the same
+	// peer already pays on the node's other channels, when they sold enough
+	// to prove it. The market seed stays the reference when they did not.
+	if !outrateEvidence {
+		if peerPpm, ok := peerSaleReferencePpm(e.peerOutStats[strings.TrimSpace(ch.RemotePubkey)], fwd, ch.CapacitySat, e.cfg.LookbackDays); ok {
+			seed = float64(clampInt(peerPpm, e.cfg.MinPpm, e.cfg.MaxPpm))
+			seedTags = append(seedTags, "seed:peer-sale")
+		}
 	}
 	if e.cfg.OperationMode == autofeeOperationModeBalanced {
 		var seedCapTags []string
@@ -10415,6 +10515,9 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 	lowOutSlowUp := false
 
 	tags := []string{}
+	if classThinVolumeHold {
+		tags = append(tags, "class-thin-volume-hold")
+	}
 	if outNormMeta.OutlierLarge || outNormMeta.OutlierSmall || math.Abs(outNormMeta.Effective-outNormMeta.Raw) >= channelOutNormTagDiffMin {
 		tags = append(tags,
 			"outnorm",
@@ -11246,8 +11349,12 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 	if allowOutrateTargetAnchor {
 		anchoredTarget, anchorTags := applyOutrateTargetAnchor(e.profile, target, outPpm7d, upwardPressureOutRatio, goodOutRatio, fwdCount)
 		if anchoredTarget > target {
-			target = anchoredTarget
-			tags = append(tags, anchorTags...)
+			if outrateEvidence {
+				target = anchoredTarget
+				tags = append(tags, anchorTags...)
+			} else {
+				tags = append(tags, "outrate-anchor-thin-volume")
+			}
 		}
 	}
 	seedEnvelopeActive := shouldEnableSeedEnvelope(
@@ -11649,13 +11756,19 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 		if outrateFloorActive && fwdCount >= outrateFloorMinFwds {
 			outrateFloor := int(math.Ceil(float64(outPpm7d) * factor))
 			if outrateFloor > floor {
-				floor = outrateFloor
-				floorSrc = "outrate"
-				tags = append(tags, "outrate-floor")
+				if outrateEvidence {
+					floor = outrateFloor
+					floorSrc = "outrate"
+					tags = append(tags, "outrate-floor")
+				} else {
+					tags = append(tags, "outrate-floor-thin-volume")
+				}
 			}
 		}
 	}
-	if outPpm7d > 0 && fwdCount >= 4 && !highOutStagnationPressure {
+	if outPpm7d > 0 && fwdCount >= 4 && !highOutStagnationPressure && !outrateEvidence {
+		tags = append(tags, "peg-paused-thin-volume")
+	} else if outPpm7d > 0 && fwdCount >= 4 && !highOutStagnationPressure {
 		pegHeadroomPaused := shouldPauseOutratePegHeadroom(outPpm7d, rebalHistoryRefPpm, marginPpm7d)
 		peg := outPpm7d
 		if !pegHeadroomPaused {
@@ -11897,9 +12010,10 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 			stallRelaxGapFrac = stallFloorRelaxGapFrac
 		}
 		bigGap := (localPpm - target) >= maxInt(100, int(math.Round(float64(localPpm)*stallRelaxGapFrac)))
+		stallRelaxStock, stallRelaxAbsStock := hasStallRelaxStock(outRatio, ch.LocalBalanceSat, e.calib.MedianCapacitySat)
 		canRelaxFloor := st.StalledRounds >= stallFloorRelaxMinRounds &&
 			bigGap &&
-			outRatio >= stallFloorRelaxMinOutRatio &&
+			stallRelaxStock &&
 			marginActionable &&
 			marginPpm7d >= e.profile.ProfitDownMarginMin
 		if canRelaxFloor {
@@ -11925,6 +12039,9 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 				floor = relaxedFloor
 				floorSrc = "stall-relax"
 				tags = append(tags, "floor-relax-stall")
+				if stallRelaxAbsStock {
+					tags = append(tags, "stall-relax-abs-stock")
+				}
 			}
 		}
 	}
@@ -13745,10 +13862,24 @@ func stddevFloat64(vals []float64, mean float64) float64 {
 	return math.Sqrt(total / float64(len(vals)))
 }
 
+// classificationFlowCounts returns the forward counts the classifier may use.
+// When the channel moved less than the minimum evidence volume in both
+// directions combined, the counts are zeroed so the classifier keeps the
+// previous label: a few small forwards must not turn a seller into a router.
+func classificationFlowCounts(inCount int64, outCount int64, inAmtSat int64, outAmtSat int64, capacitySat int64, lookbackDays int) (int64, int64, bool) {
+	if inCount+outCount < classificationMinForwards {
+		return inCount, outCount, false
+	}
+	if hasFlowEvidence(inAmtSat+outAmtSat, capacitySat, lookbackDays) {
+		return inCount, outCount, false
+	}
+	return 0, 0, true
+}
+
 func classifyChannel(biasEma float64, outRatio float64, inCount int64, outCount int64, prevLabel string, prevConf float64) (string, float64) {
 	label := "unknown"
 	conf := 0.0
-	if (inCount + outCount) >= 4 {
+	if (inCount + outCount) >= classificationMinForwards {
 		if biasEma >= classificationSinkBiasMin && outRatio < 0.15 {
 			label = "sink"
 			conf = math.Min(1.0, (biasEma-classificationSinkBiasMin)/(1.0-classificationSinkBiasMin)+0.3)

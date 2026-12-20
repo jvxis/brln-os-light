@@ -158,6 +158,7 @@ Notes:
 - `seed:ratio<factor>`: seed adjusted by ratio multiplier.
 - `seed:outrate`: seed derived from outbound rate history.
 - `seed:mem`: seed taken from local memory/history.
+- `seed:peer-sale`: the channel has no sale evidence of its own yet, so the reference is the price the node realized on its other channels with the same peer.
 - `seed:default`: default seed used.
 - `seed:guard`: seed guardrail applied.
 - `seed:shock-up` / `seed:shock-down`: seed changed abruptly on a mature channel without local signal.

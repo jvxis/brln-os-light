@@ -27,6 +27,7 @@ Notas:
 - `stepcap-lock`: alvo pedia mudanca, mas o limite de passo segurou em `same-ppm`.
 - `floor-lock`: fee final ficou travada no floor.
 - `floor-relax-stall`: floor foi relaxado por estagnacao para destravar convergencia.
+- `stall-relax-abs-stock`: o floor travado foi relaxado porque o canal, embora com percentual baixo, guarda saldo equivalente a 20% do canal mediano do node.
 - `reversal-guard`: primeira tentativa de inverter direcao foi bloqueada (histerese).
 - `reversal-confirmed`: inversao de direcao liberada apos rounds de confirmacao.
 - `downcap-general`: limitador geral de queda por rodada foi aplicado (queda mais conservadora).
@@ -54,6 +55,10 @@ Notas:
 ## Anchors de mercado e comportamento de floor
 - `sink-floor`: floor especifico para canais com perfil sink.
 - `outrate-floor`: floor ancorado na taxa de saida observada (mercado real do canal).
+- `outrate-floor-thin-volume`: o preco de venda da janela nao virou floor porque o volume vendido ficou abaixo do minimo (0,5% da capacidade por dia de janela).
+- `peg-paused-thin-volume`: peg no preco de venda pausado pelo mesmo motivo.
+- `outrate-anchor-thin-volume`: o alvo nao foi puxado para o preco de venda pelo mesmo motivo.
+- `class-thin-volume-hold`: a classe do canal foi mantida porque o volume da janela (entrada + saida) ficou abaixo do minimo para reclassificar.
 - `revfloor`: floor por receita/historico de forwards (protecao de receita).
 - `peg`: floor ancorado em referencia de preco/taxa de mercado.
 - `peg-grace`: fase de graca do peg (mantem ancora por mais tempo).

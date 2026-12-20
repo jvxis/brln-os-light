@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/grpc"
@@ -113,14 +114,38 @@ func TestConfigReadinessBypassesHealthyCaches(t *testing.T) {
 	}
 }
 
+type retryInfoClient struct {
+	lnrpc.LightningClient
+	fixture configInfoFixture
+	calls   []time.Time
+}
+
+func (c *retryInfoClient) GetInfo(ctx context.Context, req *lnrpc.GetInfoRequest, _ ...grpc.CallOption) (*lnrpc.GetInfoResponse, error) {
+	c.calls = append(c.calls, time.Now())
+	return c.fixture.GetInfo(ctx, req)
+}
+
 func TestGetInfoRetryDeadline(t *testing.T) {
-	client, state, server := newInfoTestClient(t)
-	state.state.Store(int32(lnrpc.WalletState_SERVER_ACTIVE))
-	server.missingUntil.Store(3)
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	_, err := client.ProbeConfigState(ctx)
-	if !errors.Is(err, context.DeadlineExceeded) || server.calls.Load() != 1 {
-		t.Fatalf("deadline: err=%v calls=%d", err, server.calls.Load())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		client := &retryInfoClient{}
+		client.fixture.missingUntil.Store(3)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		start := time.Now()
+		_, err := GetInfoWithRetry(ctx, client)
+		if !errors.Is(err, context.DeadlineExceeded) || len(client.calls) != 2 || client.calls[1].Sub(start) != 500*time.Millisecond || time.Since(start) != time.Second {
+			t.Fatalf("deadline: err=%v calls=%v elapsed=%s", err, client.calls, time.Since(start))
+		}
+	})
+}
+
+func TestGetInfoRetryDelays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := &retryInfoClient{}
+		client.fixture.missingUntil.Store(2)
+		_, err := GetInfoWithRetry(context.Background(), client)
+		if err != nil || len(client.calls) != 3 || client.calls[1].Sub(client.calls[0]) != 500*time.Millisecond || client.calls[2].Sub(client.calls[1]) != 1500*time.Millisecond {
+			t.Fatalf("err=%v calls=%v", err, client.calls)
+		}
+	})
 }

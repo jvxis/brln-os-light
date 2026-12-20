@@ -131,6 +131,18 @@ export default function CoreHealthGrid({
     const host = peerAddressHost(peer.address)
     return host !== '' && !host.includes('.onion')
   }).length
+  let publicCapacitySat = 0
+  let privateCapacitySat = 0
+  let privateChannelCount = 0
+  for (const channel of lndChannels) {
+    const capacity = Math.max(0, Number(channel.capacity_sat || 0))
+    if (channel.private) {
+      privateCapacitySat += capacity
+      privateChannelCount++
+    } else {
+      publicCapacitySat += capacity
+    }
+  }
   const outboundLiquiditySat = lndChannels.reduce((sum, channel) => sum + Math.max(0, Number(channel.local_balance_sat || 0)), 0)
   const inboundLiquiditySat = lndChannels.reduce((sum, channel) => sum + Math.max(0, Number(channel.remote_balance_sat || 0)), 0)
   const totalLiquiditySat = outboundLiquiditySat + inboundLiquiditySat
@@ -255,6 +267,24 @@ export default function CoreHealthGrid({
                     { label: t('dashboard.inactiveCount', { count: lnd.channels?.inactive ?? 0 }), value: lnd.channels?.inactive ?? 0, tone: 'warn' },
                   ]}
                 />
+                {privateChannelCount > 0 && (
+                  <dl className="mt-2 space-y-1 text-xs tabular-nums">
+                    <div className="flex flex-wrap justify-between gap-x-3 text-fog/75">
+                      <dt>{t('dashboard.publicCapacity')}</dt>
+                      <dd className="ml-auto">{formatSats(locale, publicCapacitySat)} sats</dd>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-x-3 text-fog/60" title={t('dashboard.privateCapacityHint')}>
+                      <dt className="flex items-center gap-1">
+                        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                          <rect x="3" y="7" width="10" height="8" rx="2" />
+                          <path d="M5 7V4a3 3 0 0 1 6 0v3" />
+                        </svg>
+                        {t('dashboard.privateCapacity', { count: privateChannelCount })}
+                      </dt>
+                      <dd className="ml-auto">{formatSats(locale, privateCapacitySat)} sats</dd>
+                    </div>
+                  </dl>
+                )}
               </div>
 
               <div>

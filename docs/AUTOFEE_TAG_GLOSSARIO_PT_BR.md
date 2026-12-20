@@ -158,6 +158,7 @@ Notas:
 - `seed:ratio<factor>`: seed ajustado por multiplicador de razao.
 - `seed:outrate`: seed derivado de outrate historico.
 - `seed:mem`: seed veio da memoria/historico local.
+- `seed:peer-sale`: o canal ainda nao tem venda propria com volume e a referencia passou a ser o preco que o node realizou nos outros canais com o mesmo peer.
 - `seed:default`: seed caiu no valor default.
 - `seed:guard`: seed protegido por guardrail.
 - `seed:shock-up` / `seed:shock-down`: seed mudou bruscamente em canal maduro sem sinal local.

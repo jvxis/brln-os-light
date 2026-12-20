@@ -3056,6 +3056,7 @@ type autofeeEngine struct {
 	automationIntentConfig AutomationIntentConfig
 	automationIntents      map[uint64][]AutomationIntent
 	recentChanges          map[uint64]autofeeRecentChangeStats
+	peerOutStats           map[string]forwardStat
 	now                    time.Time
 	nativeSeedCache        map[string]autofeeSeedResult
 	nativeSeedV2Cache      map[string]autofeeSeedV2Result
@@ -4251,6 +4252,7 @@ func (e *autofeeEngine) Execute(ctx context.Context, dryRun bool, reason string)
 	errorLines := []autofeeLogEntry{}
 	explorerLines := []autofeeLogEntry{}
 	desiredRefillIntents := []AutomationIntent{}
+	e.peerOutStats = aggregatePeerOutStats(channels, forwardStats)
 	for _, ch := range channels {
 		if !ch.Active {
 			summary.inactive++
@@ -5449,6 +5451,48 @@ func hasStallRelaxStock(outRatio float64, localBalanceSat int64, medianCapacityS
 	}
 	minStockSat := int64(math.Ceil(float64(medianCapacitySat) * stallFloorRelaxMinOutRatio))
 	return localBalanceSat >= minStockSat, localBalanceSat >= minStockSat
+}
+
+// aggregatePeerOutStats sums the outbound forwards of the lookback window by
+// peer, across every channel the node has with that peer.
+func aggregatePeerOutStats(channels []lndclient.ChannelInfo, forwardStats map[uint64]forwardStat) map[string]forwardStat {
+	out := map[string]forwardStat{}
+	for _, ch := range channels {
+		pubkey := strings.TrimSpace(ch.RemotePubkey)
+		if pubkey == "" || ch.ChannelID == 0 {
+			continue
+		}
+		fs, ok := forwardStats[ch.ChannelID]
+		if !ok || fs.Count <= 0 || fs.AmtMsat <= 0 {
+			continue
+		}
+		agg := out[pubkey]
+		agg.FeeMsat += fs.FeeMsat
+		agg.AmtMsat += fs.AmtMsat
+		agg.Count += fs.Count
+		out[pubkey] = agg
+	}
+	return out
+}
+
+// peerSaleReferencePpm returns the price the node realized on the other
+// channels it has with the same peer during the lookback window. It only
+// answers when those channels sold enough to count as evidence for a channel
+// of this size, so it is the node's own proof of what this peer pays and a
+// better starting reference than the market seed for a channel that has not
+// sold yet.
+func peerSaleReferencePpm(peerOut forwardStat, own forwardStat, capacitySat int64, lookbackDays int) (int, bool) {
+	count := peerOut.Count - own.Count
+	amtMsat := peerOut.AmtMsat - own.AmtMsat
+	feeMsat := peerOut.FeeMsat - own.FeeMsat
+	if count < int64(outrateFloorMinFwds) || amtMsat <= 0 || feeMsat <= 0 {
+		return 0, false
+	}
+	if !hasFlowEvidence(amtMsat/1000, capacitySat, lookbackDays) {
+		return 0, false
+	}
+	ppm := ppmMsat(feeMsat, amtMsat)
+	return ppm, ppm > 0
 }
 
 func minOutFallback21dSat(capacitySat int64) int64 {
@@ -10360,6 +10404,15 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 	seed, _, peerMarketSkew, seedTags := e.seedForChannel(ch.RemotePubkey, st)
 	if seed <= 0 {
 		seed = 200
+	}
+	// A channel without sale evidence of its own starts from what the same
+	// peer already pays on the node's other channels, when they sold enough
+	// to prove it. The market seed stays the reference when they did not.
+	if !outrateEvidence {
+		if peerPpm, ok := peerSaleReferencePpm(e.peerOutStats[strings.TrimSpace(ch.RemotePubkey)], fwd, ch.CapacitySat, e.cfg.LookbackDays); ok {
+			seed = float64(clampInt(peerPpm, e.cfg.MinPpm, e.cfg.MaxPpm))
+			seedTags = append(seedTags, "seed:peer-sale")
+		}
 	}
 	if e.cfg.OperationMode == autofeeOperationModeBalanced {
 		var seedCapTags []string

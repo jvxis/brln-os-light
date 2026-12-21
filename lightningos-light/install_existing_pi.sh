@@ -215,14 +215,16 @@ require_pi_arm64() {
 prompt_yes_no() {
   local prompt="$1"
   local default="${2:-y}"
-  local suffix
+  local suffix reply
   if [[ "$default" == "y" ]]; then
     suffix="[Y/n]"
   else
     suffix="[y/N]"
   fi
   while true; do
-    read -r -p "${prompt} ${suffix} " reply
+    if ! read -r -p "${prompt} ${suffix} " reply; then
+      reply=""
+    fi
     reply="${reply:-$default}"
     case "$reply" in
       [Yy]*) return 0 ;;
@@ -236,12 +238,14 @@ prompt_value() {
   local default="${2:-}"
   local value
   if [[ -n "$default" ]]; then
-    read -r -p "${prompt} [${default}] " value
-    value="${value:-$default}"
-  else
-    read -r -p "${prompt} " value
+    prompt+=" [${default}]"
   fi
-  echo "$value"
+  # The curl/bootstrap path may inherit a pipe at EOF. Keep explicit stdin
+  # answers working, but treat EOF like pressing Enter instead of firing ERR.
+  if ! read -r -p "${prompt} " value; then
+    value=""
+  fi
+  printf '%s\n' "${value:-$default}"
 }
 
 escape_sed() {
@@ -957,6 +961,7 @@ fix_lnd_permissions() {
 
 ensure_postgres_service() {
   local install_mode="${1:-allow-install}"
+  local installed_here=0
   if ! service_exists "postgresql"; then
     print_warn "PostgreSQL service not found"
     if [[ "$install_mode" != "allow-install" ]]; then
@@ -969,6 +974,7 @@ ensure_postgres_service() {
           print_warn "PostgreSQL installation failed"
           return 1
         fi
+        installed_here=1
       else
         print_warn "apt-get not found; install PostgreSQL manually"
         return 1
@@ -976,9 +982,6 @@ ensure_postgres_service() {
     else
       return 1
     fi
-  fi
-  if [[ "$install_mode" == "allow-install" ]]; then
-    maybe_move_postgres_data_to_ssd
   fi
   if ! systemctl is-active --quiet postgresql; then
     if prompt_yes_no "PostgreSQL is inactive. Enable and start it now?" "y"; then
@@ -993,6 +996,10 @@ ensure_postgres_service() {
       return 1
     fi
   fi
+  if [[ "$installed_here" == "1" ]] && ! maybe_move_postgres_data_to_ssd; then
+    print_warn "Could not safely recover the PostgreSQL cluster after SSD migration. Resolve this before retrying."
+    exit 1
+  fi
   systemctl is-active --quiet postgresql
 }
 
@@ -1000,27 +1007,24 @@ maybe_move_postgres_data_to_ssd() {
   local data_mount="/data"
   local pg_target="/var/lib/postgresql"
   local ssd_pg_dir="${POSTGRES_SSD_DIR:-/data/postgresql}"
+  local fstab="/etc/fstab"
 
-  if [[ ! -d "$data_mount" ]] || ! findmnt -n --target "$data_mount" >/dev/null 2>&1; then
+  if [[ "$(realpath -e -- "$data_mount" 2>/dev/null)" != "$data_mount" ]] || ! mountpoint -q -- "$data_mount"; then
     print_warn "/data is not mounted; keeping PostgreSQL on default storage"
     return 0
   fi
-  if ! id -u postgres >/dev/null 2>&1; then
-    print_warn "PostgreSQL user not found; skipping SSD migration"
+
+  local parent
+  parent=$(dirname -- "$ssd_pg_dir")
+  if [[ ! "$ssd_pg_dir" =~ ^/data(/[a-zA-Z0-9_.-]+)+$ ||
+        "$(realpath -e -- "$parent" 2>/dev/null)" != "$parent" ||
+        -e "$ssd_pg_dir" || -L "$ssd_pg_dir" ]]; then
+    print_warn "SSD destination is unsafe or already exists; keeping PostgreSQL on default storage"
     return 0
   fi
-
-  local current_source=""
-  current_source=$(findmnt -n -o SOURCE --target "$pg_target" 2>/dev/null || true)
-  if [[ "$current_source" == "$ssd_pg_dir" ]]; then
-    print_ok "PostgreSQL data already mounted from ${ssd_pg_dir}"
-    return 0
-  fi
-
-  local existing_fstab_target=""
-  existing_fstab_target=$(awk '$1 !~ /^#/ && $2 == "/var/lib/postgresql" {print $1}' /etc/fstab | head -n1 || true)
-  if [[ -n "$existing_fstab_target" && "$existing_fstab_target" != "$ssd_pg_dir" ]]; then
-    print_warn "Found existing /etc/fstab entry for /var/lib/postgresql (${existing_fstab_target}); skipping auto-migration"
+  if [[ "$(realpath -e -- "$pg_target")" != "$pg_target" || ! -f "$fstab" || -L "$fstab" ]] ||
+     mountpoint -q -- "$pg_target" || postgres_mount_in_fstab "$pg_target" "$fstab"; then
+    print_warn "PostgreSQL storage already configured or unsafe; skipping automatic SSD migration"
     return 0
   fi
 
@@ -1028,34 +1032,100 @@ maybe_move_postgres_data_to_ssd() {
     return 0
   fi
 
-  print_step "Moving PostgreSQL data to SSD (${ssd_pg_dir})"
-  systemctl stop postgresql >/dev/null 2>&1 || true
+  move_fresh_postgres_cluster "$pg_target" "$ssd_pg_dir" "$fstab"
+}
 
-  mkdir -p "$ssd_pg_dir"
-  chown postgres:postgres "$ssd_pg_dir"
-  chmod 700 "$ssd_pg_dir"
+postgres_mount_in_fstab() {
+  awk -v target="$1" '$1 !~ /^#/ && $2 == target {found=1} END {exit !found}' "$2"
+}
 
+postgres_cluster_state() {
+  pg_lsclusters -h "$1" main | awk 'NR == 1 {print $4}'
+}
+
+postgres_cluster_ready() {
+  local attempt
+  for ((attempt=0; attempt<10; attempt++)); do
+    if [[ "$(postgres_cluster_state "$1")" == "online" ]] &&
+       pg_isready -q -t 2 -h /var/run/postgresql -p "$2" -U postgres -d postgres; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+save_postgres_mount() {
+  local pg_target="$1" ssd_pg_dir="$2" fstab="$3"
+  local original staged
+  original=$(mktemp "${fstab}.lightningos.bak.XXXXXXXX") || return 1
+  cp -p -- "$fstab" "$original" || return 1
+  if postgres_mount_in_fstab "$pg_target" "$original"; then
+    return 1
+  fi
+  staged=$(mktemp "${fstab}.lightningos.new.XXXXXXXX") || return 1
+  cp -p -- "$original" "$staged" &&
+    printf '\n%s %s none bind,nofail,x-systemd.requires-mounts-for=/data 0 0\n' "$ssd_pg_dir" "$pg_target" >> "$staged" &&
+    cmp -s -- "$original" "$fstab" &&
+    mv -T -- "$staged" "$fstab"
+}
+
+copy_postgres_to_ssd() {
+  local pg_target="$1" ssd_pg_dir="$2"
+  # An existing or partially copied destination is never reused.
+  mkdir -m 700 -- "$ssd_pg_dir" || return 1
   if command -v rsync >/dev/null 2>&1; then
-    rsync -a "$pg_target/" "$ssd_pg_dir/"
+    rsync -aH -- "$pg_target/" "$ssd_pg_dir/"
   else
-    cp -a "$pg_target/." "$ssd_pg_dir/"
+    cp -a -- "$pg_target/." "$ssd_pg_dir/"
   fi
-  chown -R postgres:postgres "$ssd_pg_dir"
-  chmod 700 "$ssd_pg_dir"
+}
 
-  if mountpoint -q "$pg_target"; then
-    umount "$pg_target" || true
+move_fresh_postgres_cluster() {
+  local pg_target="$1" ssd_pg_dir="$2" fstab="$3"
+  local clusters version name port state owner cluster_dir remainder unit tablespaces
+  if ! clusters=$(pg_lsclusters -h) || [[ -z "$clusters" || "$clusters" == *$'\n'* ]] ||
+     ! read -r version name port state owner cluster_dir remainder <<< "$clusters" ||
+     [[ ! "$version" =~ ^[0-9]+$ || "$name" != "main" || ! "$port" =~ ^[0-9]+$ ||
+        "$state" != "online" || "$owner" != "postgres" || "$cluster_dir" != "$pg_target/$version/main" ||
+        "$(realpath -e -- "$cluster_dir")" != "$cluster_dir" || -L "$cluster_dir/pg_wal" ]] ||
+     ! tablespaces=$(find "$cluster_dir/pg_tblspc" -mindepth 1 -print -quit) || [[ -n "$tablespaces" ]]; then
+    print_warn "Expected one online default PostgreSQL cluster; skipping automatic SSD migration"
+    return 0
   fi
-  mkdir -p "$pg_target"
-  mount --bind "$ssd_pg_dir" "$pg_target"
-
-  if ! grep -Eq "^[[:space:]]*${ssd_pg_dir//\//\\/}[[:space:]]+${pg_target//\//\\/}[[:space:]]+none[[:space:]]+.*bind" /etc/fstab; then
-    cp /etc/fstab "/etc/fstab.lightningos.bak.$(date +%Y%m%d%H%M%S)"
-    echo "${ssd_pg_dir} ${pg_target} none bind,nofail 0 0" >> /etc/fstab
+  unit="postgresql@${version}-main.service"
+  print_step "Moving PostgreSQL data to SSD (${ssd_pg_dir})"
+  # postgresql.service is an umbrella; only the instance can establish that
+  # its writer is stopped before copying the data and WAL.
+  if ! systemctl stop "$unit" || [[ "$(postgres_cluster_state "$version")" != "down" ||
+       -e "$cluster_dir/postmaster.pid" ]]; then
+    print_warn "PostgreSQL cluster did not stop cleanly; no data copied"
+    systemctl start "$unit" && postgres_cluster_ready "$version" "$port"
+    return
   fi
 
-  systemctl start postgresql
-  print_ok "PostgreSQL data moved to SSD (${ssd_pg_dir})"
+  if copy_postgres_to_ssd "$pg_target" "$ssd_pg_dir" && mount --bind "$ssd_pg_dir" "$pg_target"; then
+    if systemctl start "$unit" && postgres_cluster_ready "$version" "$port" &&
+       save_postgres_mount "$pg_target" "$ssd_pg_dir" "$fstab"; then
+      print_ok "PostgreSQL data moved to SSD (${ssd_pg_dir})"
+      return 0
+    fi
+    print_warn "PostgreSQL SSD startup or mount persistence failed; checking the cluster before rollback"
+    systemctl status --no-pager --lines=0 "$unit" || true
+    pg_lsclusters -h "$version" main || true
+    # Never unmount under a running or unknown cluster. No fstab entry was
+    # committed and both copies are preserved if manual recovery is needed.
+    if ! systemctl stop "$unit" || [[ "$(postgres_cluster_state "$version")" != "down" ||
+         -e "$cluster_dir/postmaster.pid" ]] || ! umount -- "$pg_target"; then
+      return 1
+    fi
+  elif mountpoint -q -- "$pg_target"; then
+    # Don't start on a mount we did not successfully establish.
+    return 1
+  fi
+
+  print_warn "Keeping PostgreSQL on default storage; any SSD copy was left intact"
+  systemctl start "$unit" && postgres_cluster_ready "$version" "$port"
 }
 
 get_os_codename() {

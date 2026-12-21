@@ -232,14 +232,16 @@ require_root() {
 prompt_yes_no() {
   local prompt="$1"
   local default="${2:-y}"
-  local suffix
+  local suffix reply
   if [[ "$default" == "y" ]]; then
     suffix="[Y/n]"
   else
     suffix="[y/N]"
   fi
   while true; do
-    read -r -p "${prompt} ${suffix} " reply
+    if ! read -r -p "${prompt} ${suffix} " reply; then
+      reply=""
+    fi
     reply="${reply:-$default}"
     case "$reply" in
       [Yy]*) return 0 ;;
@@ -253,12 +255,14 @@ prompt_value() {
   local default="${2:-}"
   local value
   if [[ -n "$default" ]]; then
-    read -r -p "${prompt} [${default}] " value
-    value="${value:-$default}"
-  else
-    read -r -p "${prompt} " value
+    prompt+=" [${default}]"
   fi
-  echo "$value"
+  # The curl/bootstrap path may inherit a pipe at EOF. Keep explicit stdin
+  # answers working, but treat EOF like pressing Enter instead of firing ERR.
+  if ! read -r -p "${prompt} " value; then
+    value=""
+  fi
+  printf '%s\n' "${value:-$default}"
 }
 
 escape_sed() {

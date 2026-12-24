@@ -84,11 +84,7 @@ func (s *Server) syncAutofeeOperationMode(ctx context.Context, svc *AutofeeServi
 	if previousMode == nextMode {
 		return nil
 	}
-	s.initRebalance()
-	if s.rebalance == nil {
-		if s.rebalanceErr != "" {
-			return errors.New(s.rebalanceErr)
-		}
+	if s.rebalance == nil || s.startup.rebalance.pending.Load() {
 		return errors.New("rebalance unavailable")
 	}
 	rebCfg, err := s.rebalance.GetConfig(ctx)

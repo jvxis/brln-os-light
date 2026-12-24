@@ -47,6 +47,7 @@ type Server struct {
 	networkMapMu                sync.Mutex
 	networkMapGeoCache          map[string]networkMapGeoCacheEntry
 	db                          *pgxpool.Pool
+	startup                     automationStartup
 	dbMaintenanceMu             sync.Mutex
 	lndMaintenanceMu            sync.Mutex
 	lndMaintenanceSchemaMu      sync.Mutex
@@ -81,9 +82,7 @@ type Server struct {
 	spendingGuardErr            string
 	spendingGuardAlertMu        sync.Mutex
 	spendingGuardAlerts         map[string]spendingGuardAlertState
-	rebalanceInitAt             time.Time
 	rebalance                   *RebalanceService
-	rebalanceErr                string
 	automationIntents           *AutomationIntentService
 	htlcManagerInitAt           time.Time
 	htlcManagerMu               sync.Mutex
@@ -114,10 +113,7 @@ type Server struct {
 	magmaMu                     sync.Mutex
 	magma                       *MagmaService
 	magmaErr                    string
-	autofeeInitAt               time.Time
-	autofeeMu                   sync.Mutex
 	autofee                     *AutofeeService
-	autofeeErr                  string
 	shortcutsInitAt             time.Time
 	shortcutsMu                 sync.Mutex
 	shortcuts                   *ShortcutsService
@@ -245,6 +241,9 @@ func (s *Server) Run() error {
 	s.startLNbitsCredentialReconciler()
 	s.startAppUpgradeChecker()
 	s.initNotifications()
+	if s.notifier != nil {
+		s.startup.notifications.launch(runCtx, s.logger, "notifications", s.notifier.start)
+	}
 	s.initAppVersions()
 	s.initAuditLog()
 	s.startKernelTCPAuditMonitor()
@@ -299,7 +298,7 @@ func (s *Server) Run() error {
 		s.chanHealer.Start()
 	}
 	if s.rebalance != nil {
-		s.rebalance.Start()
+		s.startup.rebalance.launch(runCtx, s.logger, "rebalance", s.rebalance.start)
 	}
 	if s.htlcManager != nil {
 		s.htlcManager.Start()
@@ -311,7 +310,7 @@ func (s *Server) Run() error {
 		s.torPeerChecker.Start()
 	}
 	if s.autofee != nil {
-		s.autofee.Start()
+		s.startup.autofee.launch(runCtx, s.logger, "autofee", s.startAutofee)
 	}
 	if s.loopOutBRLN != nil {
 		s.loopOutBRLN.Start(runCtx)
@@ -396,6 +395,13 @@ func (s *Server) shutdownContext() context.Context {
 
 func (s *Server) initNotifications() {
 	dsn, err := ResolveNotificationsDSN(s.logger)
+	// A failed probe during a PostgreSQL restart need not prevent pool
+	// construction. pgx will connect on demand using the configured DSN.
+	if errors.Is(err, errPostgresUnavailable) {
+		if configured := strings.TrimSpace(os.Getenv("NOTIFICATIONS_PG_DSN")); configured != "" && !isPlaceholderDSN(configured) {
+			dsn, err = configured, nil
+		}
+	}
 	if err != nil {
 		s.notifierErr = fmt.Sprintf("notifications unavailable: %v", err)
 		s.logger.Printf("%s", s.notifierErr)
@@ -431,7 +437,7 @@ func (s *Server) initNotifications() {
 	}
 	s.notifier = NewNotifier(pool, s.lnd, s.logger)
 	s.notifierErr = ""
-	s.notifier.Start()
+	s.notifier.startedAt = time.Now().UTC()
 	if s.chat != nil {
 		s.chat.AttachNotifier(s.notifier)
 	}

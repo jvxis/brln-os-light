@@ -332,6 +332,7 @@ Body:
 
 GET /api/health
 - Returns overall status and issues.
+- A WARN for `notifications`, `rebalance` or `autofee` means its background workers have not started. This reports startup readiness, not the result of each later cycle. Rebalance requests receive HTTP 503 during startup recovery to avoid admitting jobs before orphan cleanup.
 
 GET /api/system
 - System stats (uptime, CPU, RAM, disks, temperature).

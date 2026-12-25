@@ -24,6 +24,11 @@ const (
 
 	automationIntentKindRefillTarget    = "refill_target"
 	automationIntentKindProtectFeeFloor = "protect_fee_floor"
+
+	// automationIntentReasonPeerFeeBudget marks a protect-fee-floor intent
+	// whose floor is the peer's fee (the price of the next refill), as
+	// opposed to the cost of liquidity already paid for.
+	automationIntentReasonPeerFeeBudget = "rebalance_peer_fee_budget"
 )
 
 type AutomationIntentConfig struct {

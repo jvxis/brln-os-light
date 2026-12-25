@@ -63,3 +63,18 @@ func (s *Server) htlcManagerService() (*HtlcManager, string) {
   s.initHTLCManager()
   return s.htlcManager, s.htlcManagerErr
 }
+
+// serverHTLCFailedProvider resolves the HTLC manager when it is asked, not
+// when its consumer is built. The manager needs PostgreSQL to start, so after
+// a startup outage it does not exist yet while AutoFee and the channel
+// ranking are already constructed: a pointer captured then stays nil for the
+// life of the process, and AutoFee panicked on its first run after recovery.
+type serverHTLCFailedProvider struct{ s *Server }
+
+func (p serverHTLCFailedProvider) Failed(limit int) []htlcManagerFailedEntry {
+	if p.s == nil {
+		return nil
+	}
+	svc, _ := p.s.htlcManagerService()
+	return svc.Failed(limit)
+}

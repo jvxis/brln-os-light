@@ -84,3 +84,16 @@ func TestStartupCancelStopsRetry(t *testing.T) {
 		}
 	})
 }
+
+// After a startup outage the HTLC manager does not exist while its consumers
+// are already built. Asking for failures must be empty, never a panic.
+func TestHTLCFailedProviderWithoutManagerIsEmpty(t *testing.T) {
+	var manager *HtlcManager
+	var provider htlcFailedProvider = manager
+	if got := provider.Failed(10); len(got) != 0 {
+		t.Fatalf("nil manager must report no failures: %d", len(got))
+	}
+	if got := (serverHTLCFailedProvider{}).Failed(10); len(got) != 0 {
+		t.Fatalf("provider without server must report no failures: %d", len(got))
+	}
+}

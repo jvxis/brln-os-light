@@ -10,7 +10,7 @@ func (s *Server) initAutofee() {
 	if s.db == nil || s.autofee != nil {
 		return
 	}
-	s.autofee = NewAutofeeService(s.db, s.lnd, s.notifier, s.htlcManager, s.logger)
+	s.autofee = NewAutofeeService(s.db, s.lnd, s.notifier, serverHTLCFailedProvider{s: s}, s.logger)
 	s.autofee.rebalance = s.rebalance
 	s.autofee.automationIntents = s.automationIntents
 }

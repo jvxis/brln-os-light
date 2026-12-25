@@ -196,7 +196,7 @@ install() { echo "install $*"; }
 """
 
     def test_die_reports_and_stops(self):
-        for installer in ("install_existing.sh", "install_existing_pi.sh"):
+        for installer in ("install.sh", "install_existing.sh", "install_existing_pi.sh"):
             with self.subTest(installer=installer):
                 run = run_bash(installer_functions(installer, "die") + 'die "broken step"\necho unreachable\n')
                 self.assertEqual(run.returncode, 1, run.stdout + run.stderr)

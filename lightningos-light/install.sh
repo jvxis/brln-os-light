@@ -96,6 +96,11 @@ print_warn() {
   echo "[WARN] $1"
 }
 
+die() {
+  echo "[ERROR] $*" >&2
+  exit 1
+}
+
 print_auth_setup_token() {
   if [[ ! -x "$MANAGER_BIN" ]]; then
     print_warn "Manager binary not found at $MANAGER_BIN"

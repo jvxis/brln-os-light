@@ -139,6 +139,20 @@ def mine(blocks):
     if not 1 <= blocks <= 10000:
         raise RuntimeError('Block count must be between 1 and 10000')
     btc('generatetoaddress', blocks, Path('/etc/los-regtest/miner-address').read_text().strip(), wallet=True)
+    flush_chain()
+
+
+def flush_chain():
+    # Bitcoin Core keeps a chain this small in memory until a clean shutdown.
+    # WSL2 stops an idle distribution without stopping its services, so the
+    # lab came back at height 1 and no LND could start ("Block height out of
+    # range"). gettxoutsetinfo forces the chainstate and block index to disk.
+    # A block lost after the last flush heals by itself once new blocks pass
+    # the height LND had seen.
+    try:
+        btc('gettxoutsetinfo')
+    except RuntimeError:
+        pass
 
 
 def ensure_channel(source, target, pubkey):

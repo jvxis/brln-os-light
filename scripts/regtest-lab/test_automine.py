@@ -34,6 +34,18 @@ class AutomineTests(unittest.TestCase):
             automine.tick()
             check.assert_not_called(); mine.assert_not_called()
 
+    def test_mine_flushes_the_chain_to_disk_and_tolerates_a_failed_flush(self):
+        control = automine.control
+        with patch.object(control, 'Path'), patch.object(control, 'btc') as btc:
+            control.mine(1)
+            self.assertEqual([call.args[0] for call in btc.call_args_list], ['generatetoaddress', 'gettxoutsetinfo'])
+        with patch.object(control, 'Path'), patch.object(control, 'btc', side_effect=[None, RuntimeError('rpc down')]) as btc:
+            control.mine(1)
+            self.assertEqual(btc.call_count, 2)
+        with patch.object(control, 'Path'), patch.object(control, 'btc', side_effect=RuntimeError('rpc down')):
+            with self.assertRaises(RuntimeError):
+                control.mine(1)
+
     def test_tick_reloads_existing_miner_wallet_after_core_restart(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(automine, 'CONFIG', Path(folder)), patch.object(automine, 'local_guard'), patch.object(automine.control, 'checked_lab'), patch.object(automine.control, 'btc', side_effect=[[], {}]) as btc, patch.object(automine.control, 'mine') as mine:
             automine.tick()

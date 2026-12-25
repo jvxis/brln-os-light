@@ -185,5 +185,51 @@ fi
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
 
+@unittest.skipUnless(BASH, "Bash not installed")
+class TestPrivilegedBrokerPrereqs(unittest.TestCase):
+    STUBS = r"""
+print_step() { :; }
+print_ok() { :; }
+print_warn() { echo "WARN $1"; }
+apt-get() { echo "apt-get $*" >&2; }
+install() { echo "install $*"; }
+"""
+
+    def test_die_reports_and_stops(self):
+        for installer in ("install_existing.sh", "install_existing_pi.sh"):
+            with self.subTest(installer=installer):
+                run = run_bash(installer_functions(installer, "die") + 'die "broken step"\necho unreachable\n')
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                self.assertIn("[ERROR] broken step", run.stderr)
+                self.assertNotIn("unreachable", run.stdout)
+
+    def test_missing_jq_and_ufw_directory_are_provided(self):
+        for installer in ("install_existing.sh", "install_existing_pi.sh"):
+            code = installer_functions(installer, "die", "ensure_privileged_broker_prereqs")
+            with self.subTest(installer=installer, jq="missing"):
+                run = run_bash(self.STUBS + code + r"""
+command() { if [[ "${2:-}" == jq ]]; then return 1; fi; builtin command "$@"; }
+ensure_privileged_broker_prereqs
+""")
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn("apt-get install -y jq", run.stderr)
+                created = "install -d -o root -g root -m 0755 /etc/ufw" in run.stdout
+                self.assertEqual(created, "created an empty /etc/ufw" in run.stdout)
+            with self.subTest(installer=installer, jq="present"):
+                run = run_bash(self.STUBS + code + r"""
+jq() { :; }
+ensure_privileged_broker_prereqs
+""")
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertNotIn("apt-get", run.stderr)
+            with self.subTest(installer=installer, jq="missing, no apt"):
+                run = run_bash(self.STUBS + code + r"""
+command() { case "${2:-}" in jq|apt-get) return 1 ;; esac; builtin command "$@"; }
+ensure_privileged_broker_prereqs
+""")
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                self.assertIn("jq is required", run.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

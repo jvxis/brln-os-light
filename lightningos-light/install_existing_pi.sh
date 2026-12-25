@@ -84,6 +84,11 @@ print_warn() {
   echo "[WARN] $1"
 }
 
+die() {
+  echo "[ERROR] $*" >&2
+  exit 1
+}
+
 get_lightningos_version() {
   local version_file="$REPO_ROOT/ui/public/version.txt"
   local version="unknown"
@@ -573,8 +578,28 @@ ensure_node() {
   install_node
 }
 
+# The privileged broker self-test parses its answer with jq, and the broker
+# unit lists /etc/ufw in ReadWritePaths: systemd refuses to start it when the
+# directory is missing ("Failed to set up mount namespacing"), which rolls the
+# privilege cutover back. A minimal Ubuntu image ships neither. Creating the
+# empty directory does not install or enable a firewall.
+ensure_privileged_broker_prereqs() {
+  if ! command -v jq >/dev/null 2>&1; then
+    command -v apt-get >/dev/null 2>&1 || die "jq is required for the privileged broker self-test; install it and run the installer again"
+    print_step "Installing jq"
+    apt-get update
+    apt-get install -y jq >/dev/null
+    print_ok "jq installed"
+  fi
+  if [[ ! -e /etc/ufw ]]; then
+    install -d -o root -g root -m 0755 /etc/ufw
+    print_warn "UFW is not installed; created an empty /etc/ufw so the privileged broker can start"
+  fi
+}
+
 build_manager() {
   print_step "Building manager"
+  ensure_privileged_broker_prereqs
   (cd "$REPO_ROOT" && \
     GOFLAGS="-mod=mod" go mod download && \
     GOFLAGS="-mod=mod -buildvcs=false" go build -o dist/lightningos-manager ./cmd/lightningos-manager && \

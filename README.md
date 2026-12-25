@@ -1191,8 +1191,15 @@ retrieve each password as described below. The SSH-forward URLs below are for
 remote/VM access; they use different local ports. See Microsoft's
 [WSL networking guide](https://learn.microsoft.com/en-us/windows/wsl/networking).
 Keep the distribution running while using the lab; closing/stopping WSL is not
-an always-on production setup. Installation integration checks currently use
-Ubuntu VMs; native WSL2 validation remains separate.
+an always-on production setup. WSL2 stops an idle distribution a few seconds
+after its last terminal closes, without stopping the lab services first. Keep
+one terminal open (for example `wsl -d Ubuntu-24.04`), and before
+`wsl --terminate`, `wsl --shutdown` or a Windows restart run
+`sudo systemctl stop 'los-regtest-*'` inside Ubuntu. The lab writes the regtest
+chain to disk after every block it mines, so an abrupt stop loses at most the
+last block and the nodes resume once new blocks are mined. Installation
+integration checks currently use Ubuntu VMs; native WSL2 validation remains
+separate.
 
 #### Installation from a source checkout (developers)
 

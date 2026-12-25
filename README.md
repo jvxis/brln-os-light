@@ -150,6 +150,14 @@ curl -fsSL https://raw.githubusercontent.com/jvxis/brln-os-light/main/lo_bootstr
 curl -fsSL https://raw.githubusercontent.com/jvxis/brln-os-light/main/lo_bootstrap.sh | sudo ACCEPT_MIT_LICENSE=1 BRLN_INSTALLER=install_existing_pi.sh bash
 ```
 
+Both existing-node installers use defaults for unanswered questions when the
+bootstrap runs without input. If no usable PostgreSQL admin connection is
+available, database provisioning is skipped; reports and notifications that
+depend on PostgreSQL require configuration afterward. On Raspberry Pi, automatic
+SSD migration only applies to a local PostgreSQL cluster newly installed by the
+installer, with a separate volume mounted at `/data`. An existing cluster stays
+where it is.
+
 UFW note (App Store/LNDg):
 If LNDg fails to reach LND gRPC and UFW is enabled, Docker-to-host traffic can be blocked.
 Start with read-only checks of the actual container and network (names can differ):

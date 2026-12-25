@@ -97,3 +97,52 @@ func TestHTLCFailedProviderWithoutManagerIsEmpty(t *testing.T) {
 		t.Fatalf("provider without server must report no failures: %d", len(got))
 	}
 }
+
+// A service whose lazy init failed at startup must still get its background
+// loop: started exactly once when it becomes available, reported by health
+// until then, and never retried when no application database is expected.
+func TestStartLateStartsLoopOnceWhenServiceAppears(t *testing.T) {
+	type fake struct{}
+	synctest.Test(t, func(t *testing.T) {
+		logger := log.New(io.Discard, "", 0)
+		s := &Server{logger: logger, notifier: NewNotifier(nil, nil, logger)}
+		var svc atomic.Pointer[fake]
+		var gets, starts atomic.Int32
+		get := func() (*fake, string) { gets.Add(1); return svc.Load(), "unavailable" }
+		startLate(s, t.Context(), &s.startup.channelRanking, "channel ranking", get, func(*fake) { starts.Add(1) })
+		synctest.Wait()
+		if starts.Load() != 0 || !s.startup.channelRanking.pending.Load() {
+			t.Fatalf("started without a service: starts=%d", starts.Load())
+		}
+		found := false
+		for _, issue := range s.startupIssues() {
+			found = found || issue.Component == "channel ranking"
+		}
+		if !found {
+			t.Fatal("health does not report the loop that is not running")
+		}
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		svc.Store(&fake{})
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		if starts.Load() != 1 || s.startup.channelRanking.pending.Load() {
+			t.Fatalf("want exactly one start after recovery, got %d", starts.Load())
+		}
+		for _, issue := range s.startupIssues() {
+			if issue.Component == "channel ranking" {
+				t.Fatal("health still reports a recovered loop")
+			}
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		s := &Server{logger: log.New(io.Discard, "", 0)}
+		var gets atomic.Int32
+		startLate(s, t.Context(), &s.startup.closeManager, "close manager", func() (*fake, string) { gets.Add(1); return nil, "x" }, func(*fake) {})
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		if gets.Load() != 1 || s.startup.closeManager.pending.Load() {
+			t.Fatalf("no database expected: want one attempt and no pending task, got %d", gets.Load())
+		}
+	})
+}

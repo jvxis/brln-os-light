@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,32 @@ import (
 
 type automationStartup struct {
 	notifications, rebalance, autofee startupTask
+	// Services whose background loop used to be started only once, in Run,
+	// and only when their lazy init had already succeeded.
+	channelRanking, channelOpenCandidates, balancedOpen startupTask
+	closeManager, nodeRetirement, succession, loopOutBRLN startupTask
+}
+
+var errStartupServiceUnavailable = errors.New("service not initialized yet")
+
+// startLate starts the background loop of a lazily initialized service. With
+// the application database expected (the notifier exists), a service whose
+// init failed at startup is retried until it can be started, exactly once.
+// Without a database the old behavior stands: start it only if it is there.
+func startLate[T any](s *Server, ctx context.Context, task *startupTask, name string, get func() (*T, string), start func(*T)) {
+	begin := func(context.Context) error {
+		svc, _ := get()
+		if svc == nil {
+			return errStartupServiceUnavailable
+		}
+		start(svc)
+		return nil
+	}
+	if s.notifier == nil {
+		_ = begin(ctx)
+		return
+	}
+	task.launch(ctx, s.logger, name, begin)
 }
 
 type startupTask struct {
@@ -63,5 +90,12 @@ func (s *Server) startupIssues() []healthIssue {
 	add("notifications", s.notifier == nil || s.startup.notifications.pending.Load())
 	add("rebalance", s.rebalance == nil || s.startup.rebalance.pending.Load())
 	add("autofee", s.autofee == nil || s.startup.autofee.pending.Load())
+	add("channel ranking", s.startup.channelRanking.pending.Load())
+	add("channel open candidates", s.startup.channelOpenCandidates.pending.Load())
+	add("balanced open", s.startup.balancedOpen.pending.Load())
+	add("close manager", s.startup.closeManager.pending.Load())
+	add("node retirement", s.startup.nodeRetirement.pending.Load())
+	add("succession", s.startup.succession.pending.Load())
+	add("loop out brln", s.startup.loopOutBRLN.pending.Load())
 	return issues
 }

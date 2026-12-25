@@ -312,32 +312,20 @@ func (s *Server) Run() error {
 	if s.autofee != nil {
 		s.startup.autofee.launch(runCtx, s.logger, "autofee", s.startAutofee)
 	}
-	if s.loopOutBRLN != nil {
-		s.loopOutBRLN.Start(runCtx)
-	}
+	startLate(s, runCtx, &s.startup.loopOutBRLN, "loop out brln", s.loopOutBRLNService, func(svc *LoopOutBRLNService) { svc.Start(runCtx) })
 	go s.treasuryMonitor(runCtx)
 	if s.magma != nil {
 		s.magma.Start(runCtx)
 	}
-	if s.channelRanking != nil {
-		s.channelRanking.Start()
-	}
-	if s.channelOpenCandidates != nil {
-		s.channelOpenCandidates.Start()
-	}
+	startLate(s, runCtx, &s.startup.channelRanking, "channel ranking", s.channelRankingService, (*ChannelRankingService).Start)
+	startLate(s, runCtx, &s.startup.channelOpenCandidates, "channel open candidates", s.channelOpenCandidatesService, (*ChannelOpenCandidatesService).Start)
 	s.enableGraphExplorerRuntime()
-	if s.balancedOpen != nil {
-		s.balancedOpen.Start()
+	if s.cfg.Features.BalancedOpenEnabled() {
+		startLate(s, runCtx, &s.startup.balancedOpen, "balanced open", s.balancedOpenService, (*BalancedOpenService).Start)
 	}
-	if s.closeManager != nil {
-		s.closeManager.Start()
-	}
-	if s.nodeRetirement != nil {
-		s.nodeRetirement.Start()
-	}
-	if s.succession != nil {
-		s.succession.Start()
-	}
+	startLate(s, runCtx, &s.startup.closeManager, "close manager", s.closeManagerService, (*CloseManagerService).Start)
+	startLate(s, runCtx, &s.startup.nodeRetirement, "node retirement", s.nodeRetirementService, (*NodeRetirementService).Start)
+	startLate(s, runCtx, &s.startup.succession, "succession", s.successionService, (*SuccessionService).Start)
 
 	addr := fmt.Sprintf("%s:%d", s.cfg.Server.Host, s.cfg.Server.Port)
 

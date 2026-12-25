@@ -367,6 +367,16 @@ func (s *Server) routes() http.Handler {
 	})
 
 	r.Route("/api/rebalance", func(r chi.Router) {
+		// Do not admit new jobs before orphan cleanup on delayed startup.
+		r.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if s.startup.rebalance.pending.Load() {
+					writeError(w, http.StatusServiceUnavailable, "rebalance starting")
+					return
+				}
+				next.ServeHTTP(w, req)
+			})
+		})
 		r.Get("/config", s.handleRebalanceConfigGet)
 		r.Post("/config", s.handleRebalanceConfigPost)
 		r.Get("/config/snapshots", s.handleRebalanceConfigSnapshotsGet)

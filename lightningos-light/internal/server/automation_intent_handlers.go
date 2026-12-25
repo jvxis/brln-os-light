@@ -9,8 +9,7 @@ import (
 )
 
 func (s *Server) automationIntentService() (*AutomationIntentService, string) {
-	s.initRebalance()
-	if s.automationIntents == nil {
+	if s.automationIntents == nil || s.startup.rebalance.pending.Load() {
 		return nil, "automation intent interlock unavailable"
 	}
 	return s.automationIntents, ""

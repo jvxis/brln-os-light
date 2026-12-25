@@ -1,15 +1,42 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"log"
+	"net"
 	"os"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
+var errPostgresUnavailable = errors.New("application database temporarily unavailable")
+
+func postgresRestartError(err error) bool {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		return pg.Code == "57P01" || pg.Code == "57P02" || pg.Code == "57P03"
+	}
+	var op *net.OpError
+	return errors.As(err, &op) || errors.Is(err, context.DeadlineExceeded)
+}
+
 func ResolveNotificationsDSN(logger *log.Logger) (string, error) {
+	// A restart is not evidence of a stale password. Do not rotate the
+	// application role while existing pools still use its credentials.
+	current := strings.TrimSpace(os.Getenv("NOTIFICATIONS_PG_DSN"))
+	if current != "" && !isPlaceholderDSN(current) {
+		err := probeNotificationsDSN(current)
+		if err == nil {
+			return current, nil
+		}
+		if postgresRestartError(err) {
+			return "", errPostgresUnavailable
+		}
+	}
 	return resolveNotificationsDSN(
-		os.Getenv("NOTIFICATIONS_PG_DSN"),
+		"",
 		postgresNotificationsDSNUsable,
 		func() (string, error) { return bootstrapNotificationsDSN(logger) },
 	)

@@ -93,8 +93,11 @@ type pendingChannelResponse struct {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	issues := []healthIssue{}
+	issues := append([]healthIssue{}, s.startupIssues()...)
 	status := "OK"
+	if len(issues) > 0 {
+		status = "WARN"
+	}
 
 	lndCtx, lndCancel := context.WithTimeout(r.Context(), lndRPCTimeout)
 	defer lndCancel()

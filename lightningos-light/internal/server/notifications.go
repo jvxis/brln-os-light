@@ -218,24 +218,36 @@ func NewNotifier(db *pgxpool.Pool, lnd *lndclient.Client, logger *log.Logger) *N
 	}
 }
 
-func (n *Notifier) Start() {
+func (n *Notifier) Start() error {
+	return n.start(context.Background())
+}
+
+func (n *Notifier) start(parent context.Context) error {
 	n.mu.Lock()
 	if n.started {
 		n.mu.Unlock()
-		return
+		return nil
+	}
+	n.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+	if err := n.ensureSchema(ctx); err != nil {
+		return err
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.started {
+		return nil
+	}
+	if err := parent.Err(); err != nil {
+		return err
 	}
 	n.started = true
 	n.stop = make(chan struct{})
-	n.startedAt = time.Now().UTC()
-	n.mu.Unlock()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	if err := n.ensureSchema(ctx); err != nil {
-		n.logger.Printf("notifications disabled: failed to init schema: %v", err)
-		cancel()
-		return
+	if n.startedAt.IsZero() {
+		n.startedAt = time.Now().UTC()
 	}
-	cancel()
 
 	settingsCtx, settingsCancel := context.WithTimeout(context.Background(), 3*time.Second)
 	n.refreshTelegramActivityMirrorSettings(settingsCtx)
@@ -248,6 +260,7 @@ func (n *Notifier) Start() {
 	go n.runRecoverable("channels", n.runChannels)
 	go n.runRecoverable("pending_channels", n.runPendingChannels)
 	go n.runRecoverable("forwards", n.runForwards)
+	return nil
 }
 
 // runRecoverable wraps a notifier loop so that a panic doesn't kill the
@@ -496,14 +509,18 @@ func postgresNotificationsDSNUsable(raw string) bool {
 	if raw == "" || isPlaceholderDSN(raw) {
 		return false
 	}
+	return probeNotificationsDSN(raw) == nil
+}
+
+func probeNotificationsDSN(raw string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, raw)
 	if err != nil {
-		return false
+		return err
 	}
 	defer pool.Close()
-	return pool.Ping(ctx) == nil
+	return pool.Ping(ctx)
 }
 
 func deriveAdminDSNFromLND() (string, error) {

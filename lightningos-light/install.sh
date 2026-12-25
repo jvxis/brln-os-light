@@ -1380,6 +1380,13 @@ install_manager() {
   install -d -o root -g root -m 0755 /etc/tmpfiles.d
   install -d -o root -g root -m 0750 /var/log/lightningos-privileged /run/lock/lightningos
   install -o root -g root -m 0644 "$REPO_ROOT/templates/lightningos-privileged.tmpfiles.conf" "$PRIVILEGED_TMPFILES_CONFIG"
+  # The broker unit lists /etc/ufw in ReadWritePaths. On a host without UFW
+  # the directory is missing and systemd refuses to start the unit (226/NAMESPACE),
+  # while the direct self-test below still passes. No firewall is installed or enabled.
+  if [[ ! -e /etc/ufw ]]; then
+    install -d -o root -g root -m 0755 /etc/ufw
+    print_warn "UFW is not installed; created an empty /etc/ufw so the privileged broker can start"
+  fi
   /usr/bin/systemd-tmpfiles --create "$PRIVILEGED_TMPFILES_CONFIG"
   install -o root -g root -m 0755 "$REPO_ROOT/dist/lightningos-privileged" "$PRIVILEGED_BROKER"
   install -o root -g root -m 0755 "$REPO_ROOT/dist/lightningos-mesh" /usr/local/libexec/lightningos-mesh

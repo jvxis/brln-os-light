@@ -230,6 +230,10 @@ ensure_privileged_broker_prereqs
                 self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
                 self.assertIn("jq is required", run.stderr)
 
+    def test_new_install_also_provides_the_ufw_directory(self):
+        text = (ROOT / "lightningos-light" / "install.sh").read_text(encoding="utf8")
+        self.assertIn('if [[ ! -e /etc/ufw ]]; then\n    install -d -o root -g root -m 0755 /etc/ufw', text)
+
 
 class TestManagerServiceAbsent(unittest.TestCase):
     """A rerun after a failed first install must not stop at the pre-install snapshot."""

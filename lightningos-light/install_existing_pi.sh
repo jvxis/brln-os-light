@@ -583,6 +583,15 @@ ensure_node() {
 # directory is missing ("Failed to set up mount namespacing"), which rolls the
 # privilege cutover back. A minimal Ubuntu image ships neither. Creating the
 # empty directory does not install or enable a firewall.
+# manager_service_absent is true when systemd knows no lightningos-manager
+# unit at all: no file or symlink in /etc/systemd/system and nothing loaded
+# from another unit path.
+manager_service_absent() {
+  local unit=/etc/systemd/system/lightningos-manager.service
+  [[ ! -e "$unit" && ! -L "$unit" ]] || return 1
+  [[ "$(systemctl show -p LoadState --value lightningos-manager 2>/dev/null)" == "not-found" ]]
+}
+
 ensure_privileged_broker_prereqs() {
   if ! command -v jq >/dev/null 2>&1; then
     command -v apt-get >/dev/null 2>&1 || die "jq is required for the privileged broker self-test; install it and run the installer again"
@@ -1628,15 +1637,19 @@ main() {
       die "Automatic privilege cutover supports the canonical lightningos manager user only; use a guided migration for this layout."
     fi
     ensure_go
-    # Existing LND does not imply an existing LOS manager. Only defer the
-    # snapshot when BOTH manager artifacts are absent (not dangling symlinks).
-    # Existing/partial installs still pass the original guard before overwrite.
+    # Existing LND does not imply an existing LOS manager. Defer the snapshot
+    # when there is no manager service to snapshot: either nothing was ever
+    # installed, or an earlier run of this installer stopped after copying the
+    # binary and before writing the unit. The snapshot needs the unit file, so
+    # in that second state it could never succeed and every rerun stopped here.
+    # A unit that exists anywhere (or as a dangling symlink) still passes the
+    # original guard before anything is overwritten.
     local prepare_after_install=0
-    if [[ ! -e /opt/lightningos/manager/lightningos-manager && ! -L /opt/lightningos/manager/lightningos-manager &&
-          ! -e /etc/systemd/system/lightningos-manager.service && ! -L /etc/systemd/system/lightningos-manager.service ]]; then
+    if manager_service_absent; then
       prepare_after_install=1
     else
-      bash "$REPO_ROOT/internal/server/assets/upgrade-app.sh" --prepare-cutover-only
+      bash "$REPO_ROOT/internal/server/assets/upgrade-app.sh" --prepare-cutover-only ||
+        die "Could not snapshot the installed manager before replacing it (unexpected config, unit, binary or rollback state). Nothing was changed; inspect /etc/lightningos/config.yaml, /etc/systemd/system/lightningos-manager.service and /var/lib/lightningos/rollback."
     fi
     build_manager
     ensure_manager_service "$manager_user" "$manager_group"

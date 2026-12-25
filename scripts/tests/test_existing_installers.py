@@ -231,5 +231,26 @@ ensure_privileged_broker_prereqs
                 self.assertIn("jq is required", run.stderr)
 
 
+class TestManagerServiceAbsent(unittest.TestCase):
+    """A rerun after a failed first install must not stop at the pre-install snapshot."""
+
+    @unittest.skipIf(os.path.lexists("/etc/systemd/system/lightningos-manager.service"), "host has a manager unit")
+    def test_absent_only_when_systemd_knows_no_unit(self):
+        for installer in ("install_existing.sh", "install_existing_pi.sh"):
+            code = installer_functions(installer, "manager_service_absent")
+            for state, expected in (("not-found", "absent"), ("loaded", "present"), ("masked", "present"), ("", "present")):
+                with self.subTest(installer=installer, state=state):
+                    run = run_bash('systemctl() { echo "%s"; }\n' % state + code +
+                                   'if manager_service_absent; then echo absent; else echo present; fi\n')
+                    self.assertEqual(run.stdout.strip(), expected, run.stdout + run.stderr)
+
+    def test_snapshot_is_deferred_or_fails_with_a_message(self):
+        for installer in ("install_existing.sh", "install_existing_pi.sh"):
+            with self.subTest(installer=installer):
+                text = (ROOT / "lightningos-light" / installer).read_text(encoding="utf8")
+                self.assertIn("if manager_service_absent; then\n      prepare_after_install=1", text)
+                self.assertRegex(text, r"--prepare-cutover-only \|\|\n\s+die \"Could not snapshot")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10416,7 +10416,7 @@ func (s *RebalanceService) syncEconomicFeeFloorIntents(ctx context.Context, cfg 
 		if !channel.Active || channel.ChannelID == 0 {
 			continue
 		}
-		reasonCode := "rebalance_peer_fee_budget"
+		reasonCode := automationIntentReasonPeerFeeBudget
 		confidence := 0.92
 		feeFloorPpm := channel.EconomicFeeFloorPpm
 		if channel.EconomicFloorReason == "rebalance_cost_budget" {

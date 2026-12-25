@@ -162,3 +162,40 @@ func TestDeriveRefillTargetIntentUsesLiveDeficitForLowLiquidity(t *testing.T) {
 		t.Fatal("target without a live deficit must not publish a refill intent")
 	}
 }
+
+func TestProtectFeeFloorIntentsForClassDropsPeerFloorForSelfRefilling(t *testing.T) {
+	cfg := AutomationIntentConfig{Mode: automationIntentModeEnforce, MinConfidence: 0.7}
+	peer := AutomationIntent{ID: 1, Kind: automationIntentKindProtectFeeFloor, Confidence: 0.92, FeeFloorPPM: 817, ReasonCode: automationIntentReasonPeerFeeBudget}
+	paid := AutomationIntent{ID: 2, Kind: automationIntentKindProtectFeeFloor, Confidence: 0.95, FeeFloorPPM: 233, ReasonCode: "rebalance_cost_budget"}
+	hold := AutomationIntent{ID: 3, Kind: automationIntentKindProtectFeeFloor, Confidence: 0.85, FeeFloorPPM: 300, ReasonCode: "rebalance_peer_policy_unavailable_hold"}
+	refill := AutomationIntent{ID: 4, Kind: automationIntentKindRefillTarget, Confidence: 0.9, ReasonCode: automationIntentReasonPeerFeeBudget}
+
+	// TennisNbtc: router at 53 ppm, AutoFee target 56, peer at 653 ppm.
+	for _, class := range []string{"router", "source", " Router "} {
+		ppm, apply, selected, _ := applyProtectFeeFloorIntent(53, 56, true, protectFeeFloorIntentsForClass([]AutomationIntent{peer}, class), cfg, 1, 5000)
+		if ppm != 56 || !apply || selected != nil {
+			t.Fatalf("%q must keep its own target, not the peer floor: ppm=%d apply=%v selected=%v", class, ppm, apply, selected)
+		}
+	}
+	for _, class := range []string{"sink", "", "unknown"} {
+		ppm, _, selected, _ := applyProtectFeeFloorIntent(53, 56, true, protectFeeFloorIntentsForClass([]AutomationIntent{peer}, class), cfg, 1, 5000)
+		if ppm != 817 || selected == nil {
+			t.Fatalf("%q must keep the peer floor: ppm=%d selected=%v", class, ppm, selected)
+		}
+	}
+
+	// Paid liquidity and the unknown-policy hold protect every class.
+	ppm, _, selected, _ := applyProtectFeeFloorIntent(53, 56, true, protectFeeFloorIntentsForClass([]AutomationIntent{peer, paid}, "router"), cfg, 1, 5000)
+	if ppm != 233 || selected == nil || selected.ID != 2 {
+		t.Fatalf("router must keep the paid-cost floor: ppm=%d selected=%v", ppm, selected)
+	}
+	ppm, _, selected, _ = applyProtectFeeFloorIntent(53, 56, true, protectFeeFloorIntentsForClass([]AutomationIntent{hold}, "source"), cfg, 1, 5000)
+	if ppm != 300 || selected == nil || selected.ID != 3 {
+		t.Fatalf("source must keep the unknown-policy hold: ppm=%d selected=%v", ppm, selected)
+	}
+
+	// Other intent kinds pass through untouched.
+	if got := protectFeeFloorIntentsForClass([]AutomationIntent{peer, refill}, "router"); len(got) != 1 || got[0].ID != 4 {
+		t.Fatalf("only the peer-fee floor is dropped: %+v", got)
+	}
+}

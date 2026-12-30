@@ -15,10 +15,10 @@ func TestPeerSwapCatalogPinsUpdatedBinariesInLegacyPackageDirectory(t *testing.T
 	if PeerSwapAssetDirectory != "version_5_0" {
 		t.Fatalf("the package directory is an intentional compatibility path, got %q", PeerSwapAssetDirectory)
 	}
-	if PeerSwapVersion != "v7.0.2" || PeerSwapCommit != "62b80bf6b2e3392f0f61352560bccbb1e81bef65" {
+	if PeerSwapVersion != "v7.0.3" || PeerSwapCommit != "cf8779b49aa9b0f12798173414aefcaebde0aa54" {
 		t.Fatalf("unexpected PeerSwap provenance: %s %s", PeerSwapVersion, PeerSwapCommit)
 	}
-	if PeerSwapWebVersion != "v7.0.2" || PeerSwapWebCommit != "a50002685808f7a47f0758827f355f8a80bf666a" {
+	if PeerSwapWebVersion != "v7.0.3" || PeerSwapWebCommit != "cd8828da6729bc764648fe5be7130adfb7a90ade" {
 		t.Fatalf("unexpected PSWeb provenance: %s %s", PeerSwapWebVersion, PeerSwapWebCommit)
 	}
 	for _, binary := range PeerSwapBinaries() {
@@ -78,6 +78,9 @@ func TestPeerSwapServicesUseDedicatedIdentityAndRemoteSourceIsIndependent(t *tes
 		t.Fatal("remote PeerSwap must not depend on local Elements")
 	}
 	web := PeerSwapWebServiceUnit(paths)
+	if !strings.Contains(web, "Environment=PEERSWAP_TOKENFILE="+paths.RuntimeDir+"/auth.token\n") {
+		t.Fatal("PSWeb must read the daemon token from the managed data directory")
+	}
 	if !strings.Contains(web, "-datadir "+paths.RuntimeDir) || !strings.Contains(web, "User="+PeerSwapUser) {
 		t.Fatal("PeerSwap web service must use the dedicated runtime")
 	}

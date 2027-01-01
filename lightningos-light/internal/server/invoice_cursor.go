@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"sync/atomic"
 	"time"
 
 	"lightningos-light/lnrpc"
@@ -66,23 +67,74 @@ func (c invoiceCheckpoint) advance(invoice *lnrpc.Invoice, regression bool) invo
 	return next
 }
 
-// followSettledInvoices adds one bounded ListInvoices call per connection, not
-// per invoice. The ordinary monotonic stream has no extra LND calls. Recovery
-// never writes to LND and only commits a checkpoint after processing succeeds.
+// A healthy stream can be idle indefinitely. Only reconnect after two bounded
+// reads show work beyond the same durable cursor. The page is ordered by add
+// index, so it must never supply a shortcut past the ordered settlement replay.
+func watchInvoiceStream(ctx context.Context, client lnrpc.LightningClient, durable *atomic.Pointer[invoiceCheckpoint], cancel context.CancelCauseFunc, warn func(string, ...any)) {
+	ticker := time.NewTicker(2 * time.Minute)
+	defer ticker.Stop()
+	var suspect *invoiceCheckpoint
+	previous := durable.Load()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		current := durable.Load()
+		// LND treats zero as a live-only subscription, without backlog replay.
+		if current.Index == 0 || current != previous {
+			previous, suspect = current, nil
+			continue
+		}
+		page, err := recentInvoices(ctx, client)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			warn("invoice progress check failed at settle_index=%d", current.Index)
+			suspect = nil
+			continue
+		}
+		var pending uint64
+		for _, inv := range page.Invoices {
+			if validSettledInvoice(inv) && inv.SettleDate > current.EpochAfter && (inv.SettleIndex > current.Index || current.regression(inv)) {
+				pending = inv.SettleIndex
+				break
+			}
+		}
+		if pending == 0 || durable.Load() != current {
+			suspect = nil
+			continue
+		}
+		if suspect == current {
+			cancel(fmt.Errorf("invoice stream stalled at settle_index=%d, observed=%d; reconnecting", current.Index, pending))
+			return
+		}
+		suspect = current
+	}
+}
+
+func recentInvoices(ctx context.Context, client lnrpc.LightningClient) (*lnrpc.ListInvoiceResponse, error) {
+	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	page, err := client.ListInvoices(probeCtx, &lnrpc.ListInvoiceRequest{Reversed: true, NumMaxInvoices: invoiceReconcileLimit})
+	if err == nil && page == nil {
+		return nil, fmt.Errorf("no invoice list response")
+	}
+	return page, err
+}
+
 func followSettledInvoices(ctx context.Context, client lnrpc.LightningClient, checkpoint invoiceCheckpoint,
 	save func(context.Context, invoiceCheckpoint) error,
 	process func(context.Context, *lnrpc.Invoice, bool) error,
 	warn func(string, ...any),
 ) error {
-	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	page, err := client.ListInvoices(probeCtx, &lnrpc.ListInvoiceRequest{Reversed: true, NumMaxInvoices: invoiceReconcileLimit})
-	cancel()
+	page, err := recentInvoices(ctx, client)
 	if err != nil {
 		return fmt.Errorf("invoice reconciliation: %w", err)
 	}
-	if page == nil {
-		return fmt.Errorf("invoice reconciliation returned no response")
-	}
+	var durable atomic.Pointer[invoiceCheckpoint]
 	if checkpoint.Index > 0 && checkpoint.SettledAt == 0 {
 		// Upgrade from a scalar cursor. Only the exact indexed invoice is a
 		// historical anchor; the maximum index in a mixed-generation list is not.
@@ -112,6 +164,7 @@ func followSettledInvoices(ctx context.Context, client lnrpc.LightningClient, ch
 			warn("invoice settlement sequence regression recovered: %d -> %d (add_index=%d); LND database unchanged", checkpoint.Index, next.Index, next.AddIndex)
 		}
 		checkpoint = next
+		durable.Store(&next)
 		return nil
 	}
 
@@ -147,12 +200,30 @@ func followSettledInvoices(ctx context.Context, client lnrpc.LightningClient, ch
 		}
 	}
 
-	stream, err := client.SubscribeInvoices(ctx, &lnrpc.InvoiceSubscription{SettleIndex: checkpoint.Index})
+	// Cancel only the subscription. Processing and checkpoint writes retain
+	// the caller's context even if a probe races with an arriving invoice.
+	initial := checkpoint
+	durable.Store(&initial)
+	streamCtx, cancelStream := context.WithCancelCause(ctx)
+	stream, err := client.SubscribeInvoices(streamCtx, &lnrpc.InvoiceSubscription{SettleIndex: checkpoint.Index})
 	if err != nil {
+		cancelStream(nil)
 		return err
 	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		watchInvoiceStream(streamCtx, client, &durable, cancelStream, warn)
+	}()
+	defer func() {
+		cancelStream(nil)
+		<-done
+	}()
 	for {
 		invoice, err := stream.Recv()
+		if cause := context.Cause(streamCtx); cause != nil {
+			return cause
+		}
 		if err != nil {
 			return err
 		}

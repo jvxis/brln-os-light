@@ -342,8 +342,7 @@ func (s *CloseManagerService) RefreshNow(ctx context.Context) error {
 	nodeRetirementRefs, _ := s.loadNodeRetirementRefs(ctx)
 	mempoolTargetSatVB := int64(0)
 	feeCtx, feeCancel := context.WithTimeout(ctx, 4*time.Second)
-	var fees mempoolFeeRecommendation
-	if err := fetchMempoolJSON(feeCtx, "https://mempool.space/api/v1/fees/recommended", &fees); err == nil {
+	if fees, err := loadMempoolFeeRecommendation(feeCtx); err == nil {
 		switch {
 		case fees.HourFee > 0:
 			mempoolTargetSatVB = int64(fees.HourFee)

@@ -449,8 +449,8 @@ func closeManagerLoadBumpFeeRecommendation(ctx context.Context) *mempoolFeeRecom
 	feeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 
-	var fees mempoolFeeRecommendation
-	if err := fetchMempoolJSON(feeCtx, "https://mempool.space/api/v1/fees/recommended", &fees); err != nil {
+	fees, err := loadMempoolFeeRecommendation(feeCtx)
+	if err != nil {
 		return nil
 	}
 	return &fees

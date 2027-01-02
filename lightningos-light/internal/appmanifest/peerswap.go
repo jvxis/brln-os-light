@@ -13,10 +13,10 @@ import (
 
 const (
 	PeerSwapID                 = "peerswap"
-	PeerSwapVersion            = "v7.0.2"
-	PeerSwapCommit             = "62b80bf6b2e3392f0f61352560bccbb1e81bef65"
-	PeerSwapWebVersion         = "v7.0.2"
-	PeerSwapWebCommit          = "a50002685808f7a47f0758827f355f8a80bf666a"
+	PeerSwapVersion            = "v7.0.3"
+	PeerSwapCommit             = "cf8779b49aa9b0f12798173414aefcaebde0aa54"
+	PeerSwapWebVersion         = "v7.0.3"
+	PeerSwapWebCommit          = "cd8828da6729bc764648fe5be7130adfb7a90ade"
 	PeerSwapAssetDirectory     = "version_5_0" // Legacy package path retained for upgrade compatibility.
 	PeerSwapAssetArch          = "amd64"
 	PeerSwapUser               = "lightningos-peerswap"
@@ -91,9 +91,9 @@ func PeerSwapPathsForRoots(appsRoot, appsDataRoot, systemdRoot string) PeerSwapP
 
 func PeerSwapBinaries() []PeerSwapBinary {
 	return []PeerSwapBinary{
-		{Name: "peerswapd", SHA256: "27c7b166707bba2020add3c837213c8354a147e42e6c9ee9b5110116b8c94c1f"},
-		{Name: "pscli", SHA256: "0f19eb7f2e968ce7239be011c5fd2c3a0d511e82851673a6eb74d29822b8d32f"},
-		{Name: "psweb", SHA256: "39c55c62a4aacd68164ec3e556086b95a7e21c72dfd6a1acf1441293c7b5b0d0"},
+		{Name: "peerswapd", SHA256: "ccfc0fd0fbe6bb19a1e21767142e1377cc04ddedc410c32d4e4c4f683aace551"},
+		{Name: "pscli", SHA256: "a018b990b0ffa48b26385b76dc349317de768e37f7476f74ba4cd706c595587f"},
+		{Name: "psweb", SHA256: "c8ffe4a785959fc82345c73cc8cb339bc0690f044ea8a223d4e7a8f06ca7a82b"},
 	}
 }
 
@@ -158,6 +158,7 @@ User=%s
 Group=%s
 Environment=HOME=%s
 Environment=USER=%s
+Environment=PEERSWAP_TOKENFILE=%s/auth.token
 WorkingDirectory=%s
 ExecStart=%s -datadir %s
 Restart=on-failure
@@ -182,7 +183,7 @@ ReadWritePaths=%s
 [Install]
 WantedBy=multi-user.target
 `, PeerSwapService, PeerSwapUser, PeerSwapUser, paths.RuntimeDir,
-		PeerSwapUser, paths.RuntimeDir, paths.PSWebPath, paths.RuntimeDir,
+		PeerSwapUser, paths.RuntimeDir, paths.RuntimeDir, paths.PSWebPath, paths.RuntimeDir,
 		paths.RuntimeDir)
 }
 

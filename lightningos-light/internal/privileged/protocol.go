@@ -567,6 +567,7 @@ type PeerSwapState struct {
 	Status         string `json:"status"`
 	HasLNDMacaroon bool   `json:"has_lnd_macaroon"`
 	ElementsMode   string `json:"elements_mode,omitempty"`
+	WebHTTPSPort   uint16 `json:"web_https_port,omitempty"`
 }
 
 type TapdEnsureParams struct {

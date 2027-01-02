@@ -1890,7 +1890,7 @@ O registro do backend expõe atualmente 19 apps/serviços. Os arquivos dos apps 
 
 | **Elements** | Serviço Liquid Elements nativo com RPC em `127.0.0.1:7041`, mainchain Bitcoin local/remota selecionável, detecção do node local e diretório de dados customizado opcional em volume já montado. |
 
-| **Peerswap** | `peerswapd` nativo com `psweb` na porta `1984`; usa Elements local ou uma fonte RPC remota testada, com wallet específica do node no modo remoto. |
+| **PeerSwap** | `peerswapd` nativo com PSWeb (HTTPS na porta `1984` por padrão). O fork comunitário 7.0.4 exige Elements 23.3.4 ou superior na Liquid mainnet, local ou remoto. O modo remoto usa uma carteira específica do node. [Atualização e primeiro acesso](../lightningos-light/assets/binaries/peerswap/version_5_0/README.md). |
 
 | **RoboSats Gateway** | Cliente RoboSats self-hosted para negociação P2P de Bitcoin via Tor, fixado em release testada e exposto pelo proxy HTTPS do LightningOS. |
 

@@ -980,7 +980,7 @@ The backend registry currently exposes 19 apps/services. App files are managed b
 | **LNbits** | Lightning accounts/wallet and extension platform funded by local LND. |
 | **BTCPay Server** | Self-hosted Bitcoin and Lightning payment processor integrated with the local node stack. |
 | **Elements** | Native Liquid Elements service with RPC on `127.0.0.1:7041`, selectable local/remote Bitcoin mainchain, local-node detection, and an optional pre-mounted custom data directory. |
-| **Peerswap** | Native `peerswapd` plus `psweb` on port `1984`; uses either local Elements or a tested remote Elements RPC source, with a node-specific wallet in remote mode. |
+| **PeerSwap** | Native `peerswapd` with PSWeb (HTTPS on port `1984` by default). The 7.0.4 community fork requires Elements 23.3.4+ on Liquid mainnet, local or remote. Remote mode uses a node-specific wallet. [Update and first login](lightningos-light/assets/binaries/peerswap/version_5_0/README.md). |
 | **RoboSats Gateway** | Self-hosted RoboSats client for P2P Bitcoin trading over Tor, pinned to a tested release and exposed through the LightningOS HTTPS proxy. |
 | **Public Pool** | Self-hosted solo-mining pool backend and web UI with local or remote Bitcoin RPC support. |
 | **CPU Lottery Miner** | Optional solo CPU miner against the local Public Pool. Thread count is adjustable from the UI and any block reward goes directly to the LND wallet address. |

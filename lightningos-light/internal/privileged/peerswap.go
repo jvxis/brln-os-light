@@ -59,8 +59,47 @@ func (manager *NativePeerSwapManager) Status(ctx context.Context) (PeerSwapState
 	}
 	if daemon == "running" && web == "running" {
 		state.Status = "running"
+		state.WebHTTPSPort = manager.webHTTPSPort()
 	}
 	return state, nil
+}
+
+// PSWeb 7.0.4 migrates HTTP to TLS on ListenPort, but preserves an existing
+// TLS listener. Only return the port; the web config also holds credentials.
+func (manager *NativePeerSwapManager) webHTTPSPort() uint16 {
+	var listenPort string
+	var cfg struct {
+		SecureConnection bool
+		SecurePort       string
+		ListenPort       string
+	}
+	if validateFixedParent(manager.stateRoot(), manager.Paths.RuntimeDir) == nil {
+		if raw, err := readRegularFile(manager.Paths.PSWebConfigPath, 64*1024); err == nil {
+			if json.Unmarshal(raw, &cfg) == nil {
+				if cfg.SecureConnection {
+					return peerSwapTLSPort(cfg.SecurePort)
+				}
+				listenPort = cfg.ListenPort
+			}
+		}
+	}
+	// An LOS upgrade stages assets without replacing a running legacy app.
+	// Check the installed marker, including before PSWeb's first config save.
+	if validateFixedParent(manager.stateRoot(), manager.Paths.Root) == nil {
+		raw, err := readRegularFile(manager.Paths.VersionPath, 512)
+		if err == nil && strings.TrimSpace(string(raw)) == appmanifest.PeerSwapVersionMarker() {
+			return peerSwapTLSPort(listenPort)
+		}
+	}
+	return 0
+}
+
+func peerSwapTLSPort(value string) uint16 {
+	port, err := strconv.ParseUint(value, 10, 16)
+	if err != nil || port == 0 {
+		return appmanifest.PeerSwapWebPort
+	}
+	return uint16(port)
 }
 
 func (manager *NativePeerSwapManager) Source(_ context.Context) (PeerSwapSourceState, error) {

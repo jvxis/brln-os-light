@@ -46,7 +46,7 @@
   "overrides": {
     "d3-color": "3.1.0",
     "lodash": "4.18.1",
-    "postcss-selector-parser": "7.1.6",
+    "postcss-selector-parser": "7.1.8",
     "source-map-js": "1.2.2"
   }
 }

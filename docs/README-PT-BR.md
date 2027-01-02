@@ -102,6 +102,13 @@ sudo apt-get install -y ca-certificates curl git python3
 
 O instalador de um clone atual seleciona automaticamente a última release publicada no [catálogo de updates](https://github.com/jvxis/brln-os-light-updates/releases/latest). Instalações novas **não** precisam passar pela 0.5.40. Essa etapa continua obrigatória somente no upgrade de Managers antigos já instalados; não execute novamente um instalador para atualizar uma instalação existente do LightningOS.
 
+Os dois instaladores para nodes existentes usam os padrões quando o bootstrap
+roda sem respostas. Se não houver uma conexão administrativa com o PostgreSQL,
+a preparação do banco é pulada; os relatórios e as notificações que dependem dele
+precisam ser configurados depois. No Raspberry Pi, a migração automática para o
+SSD só se aplica ao PostgreSQL local recém-instalado pelo instalador, com um
+volume separado montado em `/data`. Um cluster existente permanece onde está.
+
 Para instalar um node nativo novo:
 
 ```bash

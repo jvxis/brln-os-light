@@ -261,7 +261,11 @@ type insightsInput struct {
 	LoopOutBRLNRealizedSat      int64
 	OpenFeeSat                  int64
 	OpenFeeKnown                bool
-	scale                       insightScale // filled by buildInsights from the ranking
+	// BlockHeight dates a channel from its SCID (R4). 0 when LND did not
+	// answer: the age is then unknown and the rule falls back to the peer
+	// observation alone, as the ranking does.
+	BlockHeight int64
+	scale       insightScale // filled by buildInsights from the ranking
 }
 
 type insightChannel struct {
@@ -885,6 +889,15 @@ func insightIdleCapital(ch *insightChannel, in insightsInput, nodeAvgDirect30d f
 		return Insight{}, false
 	}
 	if !channelRankingHasFull7dObservation(rank.PeerSampleCount30d) {
+		return Insight{}, false
+	}
+	// The observation above counts peer samples, and a peer we already had a
+	// channel with has thirty days of them the minute a second channel opens.
+	// That channel is full and has sold nothing because it was born an hour
+	// ago, not because it is idle (ed528 and e960 on Friendspool,
+	// 2026-12-24: "close" with high confidence on channels that sold out the
+	// same day). Same age floor the ranking applies to its close state.
+	if age := channelRankingChannelAgeHours(uint64(rank.ChannelID), in.BlockHeight); age > 0 && age < channelRankingMinCloseAgeHours {
 		return Insight{}, false
 	}
 	ins := insightBase("R4", insightKindIdleCapital, ch)

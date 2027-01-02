@@ -251,6 +251,11 @@ func (s *Server) collectInsights(ctx context.Context, svc *InsightsService, forc
 		}
 	}
 	if s.lnd != nil {
+		if status, err := s.lnd.GetStatus(ctx); err == nil && status.BlockHeight > 0 {
+			in.BlockHeight = status.BlockHeight
+		}
+	}
+	if s.lnd != nil {
 		if wallet, err := s.lnd.GetWalletBalanceDetails(ctx); err == nil {
 			in.OnchainKnown = true
 			in.OnchainSpendableSat = wallet.EstimatedSpendableSat

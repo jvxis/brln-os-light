@@ -259,6 +259,29 @@ func TestInsightIdleCapitalRespectsGuards(t *testing.T) {
 		t.Fatalf("magma commitment must fail the guard: %+v", r4)
 	}
 
+	// A second channel to a peer we already have inherits that peer's thirty
+	// days of samples. Opened a day ago, it is new, not idle: no card. The
+	// same channel past the age floor is idle capital again.
+	const height = 930_000
+	scidAt := func(openHeight int64) int64 { return openHeight << 40 }
+	fresh := base
+	fresh.BlockHeight = height
+	fresh.Ranking = append(insightTestBackground(), rank)
+	fresh.Ranking[len(fresh.Ranking)-1].ChannelID = scidAt(height - 144)
+	if r4 := insightsByRule(buildInsights(fresh, now))["R4"]; len(r4) != 0 {
+		t.Fatalf("a channel opened a day ago is not idle capital: %+v", r4)
+	}
+	fresh.Ranking[len(fresh.Ranking)-1].ChannelID = scidAt(height - 8*144)
+	if r4 := insightsByRule(buildInsights(fresh, now))["R4"]; len(r4) != 1 {
+		t.Fatalf("past the age floor the idle channel is a card again: %+v", r4)
+	}
+	// Height unknown: the age cannot be read, the peer observation decides.
+	fresh.BlockHeight = 0
+	fresh.Ranking[len(fresh.Ranking)-1].ChannelID = scidAt(height - 144)
+	if r4 := insightsByRule(buildInsights(fresh, now))["R4"]; len(r4) != 1 {
+		t.Fatalf("without a block height the rule keeps its previous behaviour: %+v", r4)
+	}
+
 	// Parked channels are the operator's business; no insight at all.
 	parked := rank
 	parked.AutomationMode = channelAutomationModeParked

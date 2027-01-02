@@ -1643,6 +1643,7 @@ type manualRestartHandle struct {
 }
 
 type RebalanceService struct {
+	startMu           sync.Mutex
 	db                *pgxpool.Pool
 	lnd               *lndclient.Client
 	logger            *log.Logger
@@ -1875,30 +1876,50 @@ func defaultRebalanceConfig() RebalanceConfig {
 	}
 }
 
-func (s *RebalanceService) Start() {
+func (s *RebalanceService) Start() error {
+	return s.start(context.Background())
+}
+
+func (s *RebalanceService) start(parent context.Context) error {
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
 	s.mu.Lock()
 	if s.started {
 		s.mu.Unlock()
-		return
+		return nil
+	}
+	s.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	defer cancel()
+	if s.automationIntents != nil {
+		if err := s.automationIntents.EnsureSchema(ctx); err != nil {
+			return err
+		}
+		s.automationIntents.Prune(ctx)
+	}
+	if err := s.ensureSchema(ctx); err != nil {
+		return err
+	}
+	if _, err := s.loadConfig(ctx); err != nil {
+		return err
+	}
+	// No jobs may be admitted until the previous process's queue is reconciled.
+	startupCtx, startupCancel := context.WithTimeout(parent, 5*time.Second)
+	err := s.cleanupOrphanedJobsAtStartup(startupCtx)
+	startupCancel()
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if err := parent.Err(); err != nil {
+		s.mu.Unlock()
+		return err
 	}
 	s.started = true
 	s.stop = make(chan struct{})
 	s.wake = make(chan struct{}, 1)
 	s.mu.Unlock()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	if err := s.ensureSchema(ctx); err != nil {
-		if s.logger != nil {
-			s.logger.Printf("rebalance disabled: failed to init schema: %v", err)
-		}
-		cancel()
-		return
-	}
-	cancel()
-
-	if _, err := s.loadConfig(context.Background()); err != nil && s.logger != nil {
-		s.logger.Printf("rebalance config load failed: %v", err)
-	}
 	if s.lnd != nil {
 		mcCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		cfg, _ := s.loadConfig(mcCtx)
@@ -1908,19 +1929,11 @@ func (s *RebalanceService) Start() {
 
 	s.resetSemaphore()
 
-	// Cleanup AGRESSIVO de jobs órfãos no startup. Após restart/crash, qualquer
-	// job em status='running' OU 'queued' no DB é por definição órfão — não há
-	// goroutine viva no processo novo executando-os. Marcar TODOS sem filtro
-	// de idade (diferente do cleanupStaleJobs periódico que respeita 1h pra
-	// não pegar jobs em fila legitimamente esperando).
-	startupCtx, startupCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	s.cleanupOrphanedJobsAtStartup(startupCtx)
-	startupCancel()
-
 	go s.runAutoLoop()
 	go s.runManualRestartWatchLoop()
 	go s.runPairStatsCleanupLoop()
 	go s.runStaleJobsCleanupLoop()
+	return nil
 }
 
 // runStaleJobsCleanupLoop chama cleanupStaleJobs periodicamente. Garante
@@ -17134,9 +17147,9 @@ order by started_at desc
 // restart — nesse momento qualquer job nesses status é por definição órfão
 // (não existe goroutine viva no processo novo para executá-los). Usar reason
 // específica "orphaned by restart" pra distinguir de timeouts genuínos.
-func (s *RebalanceService) cleanupOrphanedJobsAtStartup(ctx context.Context) {
+func (s *RebalanceService) cleanupOrphanedJobsAtStartup(ctx context.Context) error {
 	if s.db == nil {
-		return
+		return errors.New("db unavailable")
 	}
 	res, err := s.db.Exec(ctx, `
 update rebalance_jobs
@@ -17158,6 +17171,7 @@ where status in ('running','queued')
 			s.logger.Printf("rebalance startup: cleaned %d orphaned jobs from previous shutdown", rows)
 		}
 	}
+	return err
 }
 
 func (s *RebalanceService) cleanupStaleJobs(ctx context.Context) {

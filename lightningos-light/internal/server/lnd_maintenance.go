@@ -57,9 +57,6 @@ func (s *Server) ensureLNDMaintenanceSchema(ctx context.Context) error {
 		return nil
 	}
 	if s.db == nil {
-		s.initRebalance()
-	}
-	if s.db == nil {
 		return errors.New("maintenance mode requires the LightningOS database")
 	}
 	_, err := s.db.Exec(ctx, `
@@ -347,10 +344,7 @@ func (s *Server) handleLNDMaintenancePost(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	if s.rebalance == nil {
-		s.initRebalance()
-	}
-	if s.rebalance == nil {
+	if s.rebalance == nil || s.startup.rebalance.pending.Load() {
 		writeError(w, http.StatusServiceUnavailable, "rebalance service is required to change maintenance mode")
 		return
 	}

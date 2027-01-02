@@ -461,6 +461,11 @@ func (m *HtlcManager) appendLog(entry htlcManagerLogEntry) {
 }
 
 func (m *HtlcManager) Failed(limit int) []htlcManagerFailedEntry {
+	// A consumer may hold a nil manager inside its provider interface when the
+	// manager could not be built yet; that is "no failures", not a panic.
+	if m == nil {
+		return nil
+	}
 	if limit <= 0 {
 		limit = htlcManagerDefaultLogLimit
 	}

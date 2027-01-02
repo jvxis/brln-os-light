@@ -4712,6 +4712,31 @@ func selectProtectFeeFloorIntent(intents []AutomationIntent, minConfidence float
 	return selected
 }
 
+// protectFeeFloorIntentsForClass drops the peer-fee floor for channels that
+// refill on their own. That floor prices the next refill at the peer's fee,
+// which holds for a sink: it only refills by rebalance. A router or source
+// refills through its own inbound flow at no cost, so the peer's fee is not
+// its replenishment cost: TennisNbtc (router, peer at 653 ppm) drained to 1%
+// selling at 53, the floor moved it to 817 while AutoFee's own target was 56,
+// and it was back at 89% within hours with nothing bought. A floor that
+// comes from liquidity actually paid for, or the hold for an unknown peer
+// policy, applies to every class.
+func protectFeeFloorIntentsForClass(intents []AutomationIntent, classLabel string) []AutomationIntent {
+	switch strings.ToLower(strings.TrimSpace(classLabel)) {
+	case "router", "source":
+	default:
+		return intents
+	}
+	kept := make([]AutomationIntent, 0, len(intents))
+	for _, intent := range intents {
+		if intent.Kind == automationIntentKindProtectFeeFloor && intent.ReasonCode == automationIntentReasonPeerFeeBudget {
+			continue
+		}
+		kept = append(kept, intent)
+	}
+	return kept
+}
+
 func applyProtectFeeFloorIntent(localPpm, finalPpm int, apply bool, intents []AutomationIntent, cfg AutomationIntentConfig, minPpm, maxPpm int) (int, bool, *AutomationIntent, bool) {
 	if normalizeAutomationIntentMode(cfg.Mode) == automationIntentModeOff {
 		return finalPpm, apply, nil, false
@@ -6159,7 +6184,7 @@ func (e *autofeeEngine) maybeApplyIdleRefresh(ctx context.Context, ch lndclient.
 	effectiveTargetPpm, intent, intentShadow := resolveAutofeeIdleRefreshIntent(
 		d.LocalPpm,
 		refreshTargetPpm,
-		e.automationIntents[ch.ChannelID],
+		protectFeeFloorIntentsForClass(e.automationIntents[ch.ChannelID], d.ClassLabel),
 		e.automationIntentConfig,
 		e.cfg.MinPpm,
 		intentMaxPpm,
@@ -12493,7 +12518,7 @@ func (e *autofeeEngine) evaluateChannel(ch lndclient.ChannelInfo, st *autofeeCha
 		intentMaxPpm = int(magmaMaxPpm)
 	}
 	if adjustedPpm, adjustedApply, intent, shadow := applyProtectFeeFloorIntent(
-		localPpm, finalPpm, apply, e.automationIntents[ch.ChannelID], e.automationIntentConfig, e.cfg.MinPpm, intentMaxPpm,
+		localPpm, finalPpm, apply, protectFeeFloorIntentsForClass(e.automationIntents[ch.ChannelID], classLabel), e.automationIntentConfig, e.cfg.MinPpm, intentMaxPpm,
 	); intent != nil {
 		intentEffectBefore = finalPpm
 		intentEffectAfter = adjustedPpm

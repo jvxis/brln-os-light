@@ -463,9 +463,8 @@ func (s *MagmaService) OpenChannelPreview(ctx context.Context, orderID string, s
 		RevenueSat: record.RevenueSat,
 	}
 
-	var fees mempoolFeeRecommendation
 	feeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	feeErr := fetchMempoolJSON(feeCtx, "https://mempool.space/api/v1/fees/recommended", &fees)
+	fees, feeErr := loadMempoolFeeRecommendation(feeCtx)
 	cancel()
 	if feeErr == nil {
 		preview.FastestSatPerVb = int64(fees.FastestFee)

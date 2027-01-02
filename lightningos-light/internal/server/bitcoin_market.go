@@ -109,7 +109,7 @@ func fetchBitcoinMarketStatus(ctx context.Context, now time.Time) bitcoinMarketS
 	}()
 	go func() {
 		defer wg.Done()
-		feeErr = fetchMempoolJSON(ctx, "https://mempool.space/api/v1/fees/recommended", &fees)
+		fees, feeErr = loadMempoolFeeRecommendation(ctx)
 	}()
 	wg.Wait()
 

@@ -3337,9 +3337,8 @@ func (s *Server) handleMempoolFees(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
 
-	url := "https://mempool.space/api/v1/fees/recommended"
-	var fees mempoolFeeRecommendation
-	if err := fetchMempoolJSON(ctx, url, &fees); err != nil {
+	fees, err := loadMempoolFeeRecommendation(ctx)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "mempool fee fetch failed")
 		return
 	}

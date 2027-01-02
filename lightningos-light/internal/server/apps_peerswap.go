@@ -25,7 +25,7 @@ const (
 	peerswapUser          = appmanifest.PeerSwapUser
 	peerswapServiceName   = "lightningos-peerswapd"
 	pswebServiceName      = "lightningos-psweb"
-	pswebPort             = 1984
+	pswebPort             = appmanifest.PeerSwapWebPort
 	peerswapAssetsArch    = "amd64"
 )
 
@@ -92,6 +92,10 @@ func (a peerswapApp) Info(ctx context.Context) (appInfo, error) {
 	}
 	info.Installed = state.Installed
 	info.Status = state.Status
+	if state.WebHTTPSPort != 0 {
+		info.Scheme = "https"
+		info.Port = int(state.WebHTTPSPort)
+	}
 	return info, nil
 }
 

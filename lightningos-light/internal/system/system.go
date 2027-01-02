@@ -248,7 +248,7 @@ type elementsPrivilegedClient interface {
 }
 
 type peerSwapPrivilegedClient interface {
-	PeerSwapStatus(ctx context.Context) (installed bool, status string, hasLNDMacaroon bool, elementsMode string, err error)
+	PeerSwapStatus(ctx context.Context) (privileged.PeerSwapState, error)
 	ReadPeerSwapSource(ctx context.Context) (configured bool, mode string, rawURL string, user string, password string, wallet string, err error)
 	WritePeerSwapSource(ctx context.Context, mode string, rawURL string, user string, password string, wallet string, dryRun bool) error
 	EnsurePeerSwap(ctx context.Context, elementsMode string, config string, webConfig string, tlsCertificate []byte, macaroon []byte, dryRun bool) (status string, err error)
@@ -634,12 +634,7 @@ func tapdMutationWithBroker(ctx context.Context, operation func(context.Context,
 	}
 }
 
-type PeerSwapBrokerState struct {
-	Installed      bool
-	Status         string
-	HasLNDMacaroon bool
-	ElementsMode   string
-}
+type PeerSwapBrokerState = privileged.PeerSwapState
 
 type PeerSwapBrokerSource struct {
 	Configured bool
@@ -661,8 +656,8 @@ func PeerSwapStatusWithBroker(ctx context.Context) (bool, PeerSwapBrokerState, e
 	if !ok {
 		return true, PeerSwapBrokerState{}, errors.New("privileged broker does not support PeerSwap")
 	}
-	installed, status, hasMacaroon, elementsMode, err := peerSwapClient.PeerSwapStatus(ctx)
-	return true, PeerSwapBrokerState{Installed: installed, Status: status, HasLNDMacaroon: hasMacaroon, ElementsMode: elementsMode}, err
+	state, err := peerSwapClient.PeerSwapStatus(ctx)
+	return true, state, err
 }
 
 func ReadPeerSwapSourceWithBroker(ctx context.Context) (bool, PeerSwapBrokerSource, error) {

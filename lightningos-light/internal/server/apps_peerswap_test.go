@@ -13,7 +13,41 @@ import (
 
 	"lightningos-light/internal/appmanifest"
 	"lightningos-light/internal/lndclient"
+	"lightningos-light/internal/privileged"
+	"lightningos-light/internal/system"
 )
+
+type peerSwapLinkClient struct {
+	*privileged.Client
+	port uint16
+}
+
+func (*peerSwapLinkClient) Mode() string { return "enforce" }
+
+func (c *peerSwapLinkClient) PeerSwapStatus(context.Context) (privileged.PeerSwapState, error) {
+	return privileged.PeerSwapState{Installed: true, Status: "running", WebHTTPSPort: c.port}, nil
+}
+
+func TestPeerSwapAppStoreOpenLink(t *testing.T) {
+	client := &peerSwapLinkClient{}
+	system.ConfigurePrivilegedClient(client)
+	t.Cleanup(func() { system.ConfigurePrivilegedClient(nil) })
+	for _, tc := range []struct {
+		httpsPort uint16
+		scheme    string
+		port      int
+	}{
+		{0, "http", 1984},
+		{1984, "https", 1984},
+		{1985, "https", 1985},
+	} {
+		client.port = tc.httpsPort
+		info, err := newPeerswapApp(nil).Info(context.Background())
+		if err != nil || info.Status != "running" || info.Scheme != tc.scheme || info.Port != tc.port || info.ExternalURL != "" {
+			t.Fatalf("HTTPS port %d: unexpected app info %+v, error %v", tc.httpsPort, info, err)
+		}
+	}
+}
 
 func TestPeerswapServiceLifecyclePersistsAcrossReboots(t *testing.T) {
 	paths := appmanifest.DefaultPeerSwapPaths()

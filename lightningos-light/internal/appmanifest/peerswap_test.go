@@ -15,10 +15,10 @@ func TestPeerSwapCatalogPinsUpdatedBinariesInLegacyPackageDirectory(t *testing.T
 	if PeerSwapAssetDirectory != "version_5_0" {
 		t.Fatalf("the package directory is an intentional compatibility path, got %q", PeerSwapAssetDirectory)
 	}
-	if PeerSwapVersion != "v7.0.3" || PeerSwapCommit != "cf8779b49aa9b0f12798173414aefcaebde0aa54" {
+	if PeerSwapVersion != "v7.0.4" || PeerSwapCommit != "d7645f24acf515358de10482039b71bb14fe5bf5" {
 		t.Fatalf("unexpected PeerSwap provenance: %s %s", PeerSwapVersion, PeerSwapCommit)
 	}
-	if PeerSwapWebVersion != "v7.0.3" || PeerSwapWebCommit != "cd8828da6729bc764648fe5be7130adfb7a90ade" {
+	if PeerSwapWebVersion != "v7.0.4" || PeerSwapWebCommit != "bfd7a326d4364eb2b62db84f49beae040a47ac4f" {
 		t.Fatalf("unexpected PSWeb provenance: %s %s", PeerSwapWebVersion, PeerSwapWebCommit)
 	}
 	for _, binary := range PeerSwapBinaries() {

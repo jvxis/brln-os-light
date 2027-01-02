@@ -15,6 +15,58 @@ import (
 	"lightningos-light/internal/appmanifest"
 )
 
+func TestPeerSwapStatusWebLink(t *testing.T) {
+	root := t.TempDir()
+	paths := appmanifest.PeerSwapPathsForRoots(filepath.Join(root, "apps"), filepath.Join(root, "apps-data"), filepath.Join(root, "systemd"))
+	for _, dir := range []string{paths.BinDir, paths.RuntimeDir} {
+		if err := os.MkdirAll(dir, 0750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(file, value string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, asset := range appmanifest.PeerSwapBinaries() {
+		write(filepath.Join(paths.BinDir, asset.Name), "installed")
+	}
+	manager := NativePeerSwapManager{Paths: paths, StateRoot: root, Runner: &recordingRunner{output: "ActiveState=active\nSubState=running"}}
+	for _, tc := range []struct {
+		name, marker, config string
+		want                 int
+	}{
+		{"old HTTP before restart", "v7.0.3_old_psweb_v7.0.3_old", `{"SecureConnection":false,"SecurePort":"1985"}`, 0},
+		{"new before first save", appmanifest.PeerSwapVersionMarker(), `{"SecureConnection":false,"SecurePort":"1985"}`, 1984},
+		{"migrated listener", appmanifest.PeerSwapVersionMarker(), `{"ListenPort":"2984","SecureConnection":false,"SecurePort":"1985"}`, 2984},
+		{"old TLS before restart", "v7.0.3_old_psweb_v7.0.3_old", `{"SecureConnection":true,"SecurePort":"1985"}`, 1985},
+		{"upgraded", appmanifest.PeerSwapVersionMarker(), `{"SecureConnection":true,"SecurePort":"1984","Password":"private-fixture"}`, 1984},
+		{"retained TLS", appmanifest.PeerSwapVersionMarker(), `{"SecureConnection":true,"SecurePort":"1985","ElementsPass":"private-fixture"}`, 1985},
+		{"invalid port", appmanifest.PeerSwapVersionMarker(), `{"SecureConnection":true,"SecurePort":"70000"}`, 1984},
+		{"unreadable config", appmanifest.PeerSwapVersionMarker(), `{`, 1984},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write(paths.VersionPath, tc.marker+"\n")
+			write(paths.PSWebConfigPath, tc.config)
+			state, err := manager.Status(context.Background())
+			if err != nil || state.Status != "running" {
+				t.Fatalf("status = %s, err = %v", state.Status, err)
+			}
+			raw, err := json.Marshal(state)
+			if err != nil || strings.Contains(string(raw), "private-fixture") {
+				t.Fatal("invalid or sensitive status response")
+			}
+			var response struct {
+				Port int `json:"web_https_port"`
+			}
+			if err := json.Unmarshal(raw, &response); err != nil || response.Port != tc.want {
+				t.Fatalf("HTTPS port = %d, want %d", response.Port, tc.want)
+			}
+		})
+	}
+}
+
 // Exercises the real file replacement helper, not running systemd services.
 // On Linux run as root in a disposable lab with the fixed service identities.
 func TestNativePeerSwapBundleReplacesOldBinariesAndPreservesState(t *testing.T) {

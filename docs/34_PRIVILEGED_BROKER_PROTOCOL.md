@@ -327,8 +327,10 @@ records contain the operation metadata but not request parameters.
 PeerSwap uses six closed operations plus the shared catalog firewall contract:
 
 - `app.peerswap.status` accepts `{}` and returns only installed/service state,
-  the selected `local` or `remote` Elements mode, and whether a dedicated LND
-  credential exists;
+  the selected `local` or `remote` Elements mode, whether a dedicated LND
+  credential exists and, for a running HTTPS listener, `web_https_port`
+  (1–65535). This is link metadata only, not a firewall request. No PSWeb
+  password, certificate or configuration is returned;
 - `app.peerswap.source.read` accepts `{}` and reads only the fixed root-owned
   source policy. The manager needs the secret to construct PeerSwap's private
   config, but no HTTP response returns the password;

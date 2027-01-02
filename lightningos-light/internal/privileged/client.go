@@ -361,13 +361,12 @@ func decodeElementsStateStatus(response Response, dryRun bool) (string, error) {
 	return state.Status, nil
 }
 
-func (client *Client) PeerSwapStatus(ctx context.Context) (bool, string, bool, string, error) {
+func (client *Client) PeerSwapStatus(ctx context.Context) (PeerSwapState, error) {
 	response, err := client.call(ctx, OperationPeerSwapStatus, struct{}{}, false)
 	if err != nil {
-		return false, "", false, "", err
+		return PeerSwapState{}, err
 	}
-	state, err := decodePeerSwapState(response, false)
-	return state.Installed, state.Status, state.HasLNDMacaroon, state.ElementsMode, err
+	return decodePeerSwapState(response, false)
 }
 
 func (client *Client) ReadPeerSwapSource(ctx context.Context) (bool, string, string, string, string, string, error) {
